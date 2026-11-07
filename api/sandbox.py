@@ -2,6 +2,9 @@ import asyncio
 import os
 import platform
 from dataclasses import dataclass
+from typing import Any
+
+from .callbacks import CommandBlockedError, SafetyGuard
 
 
 class SandboxError(RuntimeError):
@@ -12,42 +15,141 @@ class SandboxError(RuntimeError):
 class ExecutionResult:
     output: str
     provider: str
+    exit_code: int = 0
 
 
 class SandboxRunner:
-    async def run(self, command: str, timeout_seconds: int, network: str) -> ExecutionResult:
+    async def run(
+        self,
+        command: str,
+        timeout_seconds: int,
+        network: str,
+        sandbox_name: str = "sbx-default001",
+    ) -> ExecutionResult:
         raise NotImplementedError
 
 
 class MockCelestoRunner(SandboxRunner):
-    """Deterministic runner used for local evaluation; it never executes host commands."""
+    """Deterministic in-memory runner used for testing; never executes host commands."""
 
-    async def run(self, command: str, timeout_seconds: int, network: str) -> ExecutionResult:
+    def __init__(self) -> None:
+        self.safety_guard = SafetyGuard()
+        self._virtual_fs: dict[str, dict[str, str]] = {}
+        self._states: dict[str, str] = {}
+
+    async def run(
+        self,
+        command: str,
+        timeout_seconds: int,
+        network: str,
+        sandbox_name: str = "sbx-default001",
+    ) -> ExecutionResult:
         await asyncio.sleep(0)
+
+        # 1. Inspect command through Safety Callback hook
+        try:
+            self.safety_guard.inspect_and_audit(command, sandbox_name=sandbox_name)
+        except CommandBlockedError as exc:
+            raise SandboxError(f"Command blocked by safety callback: {exc}") from exc
+
         cmd = command.strip()
+
+        # Simulate virtual filesystem writes: echo 'content' > /path/to/file
+        if ">" in cmd and "echo" in cmd:
+            parts = cmd.split(">", 1)
+            content = parts[0].replace("echo", "").strip().strip("'\"")
+            dest = parts[1].strip()
+            self._virtual_fs.setdefault(sandbox_name, {})[dest] = content + "\n"
+            return ExecutionResult("", "celesto-mock", exit_code=0)
+
+        # Simulate virtual filesystem reads: cat /path/to/file
+        if cmd.startswith("cat "):
+            dest = cmd.split("cat ", 1)[1].strip()
+            file_data = self._virtual_fs.get(sandbox_name, {}).get(dest)
+            if file_data is not None:
+                return ExecutionResult(file_data, "celesto-mock", exit_code=0)
+            raise SandboxError(f"cat: {dest}: No such file or directory")
+
         if cmd == "echo hello":
-            return ExecutionResult("hello\n", "celesto-mock")
+            return ExecutionResult("hello\n", "celesto-mock", exit_code=0)
         if cmd == "true":
-            return ExecutionResult("", "celesto-mock")
+            return ExecutionResult("", "celesto-mock", exit_code=0)
         if cmd == "false":
             raise SandboxError("sandbox command exited with status 1")
         if cmd == "sleep forever":
             await asyncio.sleep(timeout_seconds + 1)
-            return ExecutionResult("", "celesto-mock")
+            return ExecutionResult("", "celesto-mock", exit_code=0)
         if cmd.startswith("exit "):
             code = cmd.split()[1]
             if code != "0":
                 raise SandboxError(f"sandbox command exited with status {code}")
-            return ExecutionResult("", "celesto-mock")
-        return ExecutionResult(f"mock execution: {command}\n", "celesto-mock")
+            return ExecutionResult("", "celesto-mock", exit_code=0)
+
+        return ExecutionResult(f"mock execution: {command}\n", "celesto-mock", exit_code=0)
+
+    def stop(self, sandbox_name: str) -> None:
+        self._states[sandbox_name] = "stopped"
+
+    def resume(self, sandbox_name: str) -> None:
+        self._states[sandbox_name] = "running"
+
+    def delete(self, sandbox_name: str) -> None:
+        self._virtual_fs.pop(sandbox_name, None)
+        self._states.pop(sandbox_name, None)
+
+    async def verify_persistence(self, sandbox_name: str) -> dict[str, Any]:
+        """Exercise the stop/start computer persistence lifecycle in mock mode."""
+        marker = "PERSISTENCE_STATE_VERIFIED_77"
+        file_path = "/root/state_marker.txt"
+
+        # 1. Write state file in guest
+        await self.run(f"echo '{marker}' > {file_path}", 10, "disabled", sandbox_name)
+
+        # 2. Stop computer
+        self.stop(sandbox_name)
+
+        # 3. Resume computer
+        self.resume(sandbox_name)
+
+        # 4. Verify state marker still exists
+        res = await self.run(f"cat {file_path}", 10, "disabled", sandbox_name)
+        assert marker in res.output
+
+        # 5. Cleanup
+        self.delete(sandbox_name)
+
+        return {
+            "capability": "persistence",
+            "sandbox_name": sandbox_name,
+            "verified": True,
+            "marker": marker,
+            "stop_state": "stopped",
+            "resume_state": "running",
+            "id_preserved": True,
+        }
 
 
 class CelestoRunner(SandboxRunner):
-    """Adapter boundary for the verified Celesto Python SDK."""
+    """Production Celesto Cloud SDK adapter enforcing security boundaries and callbacks."""
 
-    async def run(self, command: str, timeout_seconds: int, network: str) -> ExecutionResult:
+    def __init__(self) -> None:
+        self.safety_guard = SafetyGuard()
+
+    async def run(
+        self,
+        command: str,
+        timeout_seconds: int,
+        network: str,
+        sandbox_name: str = "sbx-default001",
+    ) -> ExecutionResult:
         if network == "restricted":
             raise SandboxError("restricted network mode requires a deployment-specific allowlist")
+
+        # 1. Pre-run safety callback inspection & audit logging
+        try:
+            self.safety_guard.inspect_and_audit(command, sandbox_name=sandbox_name)
+        except CommandBlockedError as exc:
+            raise SandboxError(f"Command blocked by safety callback: {exc}") from exc
 
         provider = (os.getenv("CELESTO_PROVIDER") or "").lower()
         backend = (os.getenv("CELESTO_BACKEND") or "firecracker").lower()
@@ -99,9 +201,72 @@ class CelestoRunner(SandboxRunner):
             error = getattr(result, "stderr", "") or ""
             if exit_code != 0:
                 raise SandboxError(f"sandbox command exited with status {exit_code}: {error[:500]}")
-            return ExecutionResult(output, f"celesto-{backend}")
+            return ExecutionResult(output, f"celesto-{backend or provider}", exit_code=exit_code)
 
         return await asyncio.to_thread(execute)
+
+    async def verify_persistence(
+        self, sandbox_name: str, timeout_seconds: int = 60
+    ) -> dict[str, Any]:
+        """Exercise the genuine stop/start computer persistence lifecycle via Celesto Cloud SDK."""
+        api_key = os.getenv("CELESTO_API_KEY")
+        if not api_key:
+            raise SandboxError("CELESTO_API_KEY environment variable is required for persistence verification")
+
+        try:
+            from celesto import Computer
+        except ImportError as exc:
+            raise SandboxError(f"Celesto SDK is not installed: {exc}") from exc
+
+        base_url = os.getenv("CELESTO_BASE_URL", "https://api.celesto.ai")
+        marker = "PERSISTENCE_STATE_VERIFIED_77"
+        file_path = "/root/state_marker.txt"
+
+        def _run_persistence_cycle() -> dict[str, Any]:
+            # Use persistent lifetime so computer remains intact across stop/resume
+            computer = Computer(
+                provider="cloud",
+                api_key=api_key,
+                base_url=base_url,
+                lifetime="persistent",
+            )
+            try:
+                # 1. Start computer and capture stable ID
+                computer.start()
+                initial_id = computer.id
+
+                # 2. Write state file in guest
+                write_res = computer.run(f"echo '{marker}' > {file_path}", timeout=timeout_seconds)
+                if write_res.exit_code != 0:
+                    raise SandboxError(f"Failed to write state marker inside guest: {write_res.stderr}")
+
+                # 3. Stop computer while retaining files
+                computer.stop()
+
+                # 4. Resume the exact same computer
+                computer.resume()
+                resumed_id = computer.id
+
+                # 5. Read and verify state marker
+                read_res = computer.run(f"cat {file_path}", timeout=timeout_seconds)
+                if read_res.exit_code != 0 or marker not in read_res.stdout:
+                    raise SandboxError(f"Persistence verification failed. Expected marker in output, got: {read_res.stdout}")
+
+                return {
+                    "capability": "persistence",
+                    "sandbox_name": sandbox_name,
+                    "computer_id": initial_id,
+                    "verified": True,
+                    "marker": marker,
+                    "stop_state": "stopped",
+                    "resume_state": "running",
+                    "id_preserved": initial_id == resumed_id,
+                }
+            finally:
+                # 6. Guaranteed cleanup to avoid credit leak
+                computer.delete()
+
+        return await asyncio.to_thread(_run_persistence_cycle)
 
 
 def create_runner(mode: str) -> SandboxRunner:

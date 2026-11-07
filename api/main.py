@@ -57,8 +57,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     first_error = exc.errors()[0] if exc.errors() else {}
     msg = str(first_error.get("msg", "Validation error"))
     loc = " -> ".join(str(l) for l in first_error.get("loc", []))
-    
-    # Sanitize errors list to guarantee pure JSON serializability
+
     sanitized_errors = []
     for err in exc.errors():
         sanitized_errors.append({
@@ -144,13 +143,11 @@ async def create_api_run(request: RunCreateRequest) -> RunResponse:
     Validates execution_target == 'celesto_sandbox' and sandbox_name regex.
     Returns HTTP 201 Created on success; HTTP 400 on validation failure.
     """
-    # Check idempotency if key provided
     if request.idempotency_key:
         existing = ledger.get_by_idempotency_key(request.idempotency_key)
         if existing:
             return format_response(existing)
 
-    # Check if run_id already exists (idempotent submission)
     try:
         existing_run = ledger.get(request.run_id)
         return format_response(existing_run)
@@ -174,11 +171,11 @@ async def create_api_run(request: RunCreateRequest) -> RunResponse:
         idempotency_key=request.idempotency_key,
     )
 
-    # If a command is attached and state is created/ready, launch asynchronous execution
     if request.command and request.state in ("created", "ready"):
         asyncio.create_task(
             execute_run(
                 run_id=request.run_id,
+                sandbox_name=request.sandbox_name,
                 command=request.command,
                 timeout_seconds=request.timeout_seconds,
                 network=request.network,
@@ -247,6 +244,7 @@ async def create_legacy_run(request: LegacyRunRequest) -> RunResponse:
     asyncio.create_task(
         execute_run(
             run_id=run_id,
+            sandbox_name=sandbox_name,
             command=request.command,
             timeout_seconds=request.timeout_seconds,
             network=request.network,
@@ -266,7 +264,11 @@ async def get_legacy_run(run_id: str) -> RunResponse:
 
 
 async def execute_run(
-    run_id: str, command: str, timeout_seconds: int, network: str
+    run_id: str,
+    sandbox_name: str,
+    command: str,
+    timeout_seconds: int,
+    network: str,
 ) -> None:
     async with semaphore:
         try:
@@ -276,7 +278,7 @@ async def execute_run(
 
         try:
             result = await asyncio.wait_for(
-                runner.run(command, timeout_seconds, network),
+                runner.run(command, timeout_seconds, network, sandbox_name=sandbox_name),
                 timeout=timeout_seconds,
             )
         except asyncio.TimeoutError:

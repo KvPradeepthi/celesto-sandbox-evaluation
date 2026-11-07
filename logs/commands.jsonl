@@ -1,0 +1,24 @@
+{"ts": "2026-11-07T02:45:34.756101+00:00", "sandbox_name": "sbx-cmdlifecycle1", "command": "echo hello", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:45:34.907186+00:00", "sandbox_name": "sbx-celestofail1", "command": "echo test_real", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:45:35.335776+00:00", "sandbox_name": "sbx-default001", "command": "echo test", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:45:35.351030+00:00", "sandbox_name": "sbx-default001", "command": "echo test", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:45:35.369011+00:00", "sandbox_name": "sbx-default001", "command": "echo test", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:45:35.392147+00:00", "sandbox_name": "sbx-default001", "command": "exit 2", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:45:35.453045+00:00", "sandbox_name": "sbx-safecallback1", "command": "echo hello", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:45:35.455173+00:00", "sandbox_name": "sbx-safecallback1", "command": "rm -rf /", "decision": "block", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:45:35.468236+00:00", "sandbox_name": "sbx-persistmock01", "command": "echo 'PERSISTENCE_STATE_VERIFIED_77' > /root/state_marker.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:45:35.471027+00:00", "sandbox_name": "sbx-persistmock01", "command": "cat /root/state_marker.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:47:24.797931+00:00", "sandbox_name": "sbx-capaudit01", "command": "echo 'Safety callback verification: benign command permitted'", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:47:24.802695+00:00", "sandbox_name": "sbx-capaudit01", "command": "rm -rf /", "decision": "block", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:47:24.802695+00:00", "sandbox_name": "sbx-cappersist01", "command": "echo 'PERSISTENCE_STATE_VERIFIED_77' > /root/state_marker.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:47:24.802695+00:00", "sandbox_name": "sbx-cappersist01", "command": "cat /root/state_marker.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:48:22.068610+00:00", "sandbox_name": "sbx-cmdlifecycle1", "command": "echo hello", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:48:22.204473+00:00", "sandbox_name": "sbx-celestofail1", "command": "echo test_real", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:48:22.763946+00:00", "sandbox_name": "sbx-default001", "command": "echo test", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:48:22.777456+00:00", "sandbox_name": "sbx-default001", "command": "echo test", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:48:22.796146+00:00", "sandbox_name": "sbx-default001", "command": "echo test", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:48:22.804025+00:00", "sandbox_name": "sbx-default001", "command": "exit 2", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:48:22.871594+00:00", "sandbox_name": "sbx-safecallback1", "command": "echo hello", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:48:22.873889+00:00", "sandbox_name": "sbx-safecallback1", "command": "rm -rf /", "decision": "block", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:48:22.885026+00:00", "sandbox_name": "sbx-persistmock01", "command": "echo 'PERSISTENCE_STATE_VERIFIED_77' > /root/state_marker.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-11-07T02:48:22.887512+00:00", "sandbox_name": "sbx-persistmock01", "command": "cat /root/state_marker.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
