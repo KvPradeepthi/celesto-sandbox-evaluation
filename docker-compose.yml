@@ -1,24 +1,53 @@
 services:
+  ledger:
+    image: postgres:16-alpine
+    container_name: celesto-ledger
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ledger}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ledger}
+      POSTGRES_DB: ${POSTGRES_DB:-ledger}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ledger-data:/var/lib/postgresql/data
+      - ./seeds/01_runs.sql:/docker-entrypoint-initdb.d/01_runs.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ledger} -d ${POSTGRES_DB:-ledger}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
   api:
     build:
       context: .
-      dockerfile: api/Dockerfile
+      dockerfile: Dockerfile
+    container_name: celesto-api
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "${API_PORT:-8080}:8080"
     environment:
-      DATABASE_PATH: ${DATABASE_PATH:-/data/runs.db}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://ledger:ledger@ledger:5432/ledger}
+      API_PORT: ${API_PORT:-8080}
+      CELESTO_PROVIDER: ${CELESTO_PROVIDER:-cloud}
+      CELESTO_API_KEY: ${CELESTO_API_KEY:-}
       CELESTO_BACKEND: ${CELESTO_BACKEND:-firecracker}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://example-llm-host/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-replace-with-a-model-name}
       SANDBOX_MODE: ${SANDBOX_MODE:-mock}
-      RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-30}
       MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-4}
-    volumes:
-      - run-data:/data
+      RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-30}
+    depends_on:
+      ledger:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
       interval: 5s
       timeout: 3s
       retries: 10
       start_period: 5s
+    restart: unless-stopped
 
 volumes:
-  run-data:
+  ledger-data:

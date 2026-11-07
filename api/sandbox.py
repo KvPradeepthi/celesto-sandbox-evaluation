@@ -1,5 +1,6 @@
 import asyncio
 import os
+import platform
 from dataclasses import dataclass
 
 
@@ -48,26 +49,39 @@ class CelestoRunner(SandboxRunner):
         if network == "restricted":
             raise SandboxError("restricted network mode requires a deployment-specific allowlist")
 
+        provider = (os.getenv("CELESTO_PROVIDER") or "").lower()
+        backend = (os.getenv("CELESTO_BACKEND") or "firecracker").lower()
+
         try:
             from celesto import Computer  # type: ignore[import-not-found]
         except ImportError as exc:
+            detail = ""
+            if platform.system() == "Windows":
+                detail = " On Windows, note that 'celesto-core' wheels are Linux/macOS only and require Linux KVM hardware virtualization (/dev/kvm)."
             raise SandboxError(
-                "Celesto SDK is not installed; use SANDBOX_MODE=mock for local evaluation"
+                f"Celesto SDK is not installed or dependencies are missing: {exc}.{detail} Use SANDBOX_MODE=mock for local evaluation without Celesto credentials/KVM."
             ) from exc
-
-        backend = os.getenv("CELESTO_BACKEND", "firecracker").lower()
 
         def execute() -> ExecutionResult:
             try:
-                if backend == "cloud":
+                # Cloud execution branch (cross-platform, requires CELESTO_API_KEY)
+                if provider == "cloud" or backend == "cloud":
                     api_key = os.getenv("CELESTO_API_KEY")
                     if not api_key:
                         raise SandboxError(
-                            "CELESTO_API_KEY environment variable is required for CELESTO_BACKEND=cloud"
+                            "CELESTO_API_KEY environment variable is required for CELESTO_BACKEND=cloud or CELESTO_PROVIDER=cloud"
                         )
-                    with Computer(provider="cloud", api_key=api_key) as computer:
+                    base_url = os.getenv("CELESTO_BASE_URL", "https://api.celesto.ai")
+                    with Computer(provider="cloud", api_key=api_key, base_url=base_url) as computer:
                         result = computer.run(command, timeout=timeout_seconds)
                 else:
+                    # Local microVM execution branch (requires Linux KVM)
+                    if platform.system() == "Windows":
+                        raise SandboxError(
+                            "Local microVM execution (Firecracker/QEMU) requires Linux KVM hardware virtualization (/dev/kvm). "
+                            "Windows hosts do not support native microVM isolation; configure CELESTO_PROVIDER=cloud with CELESTO_API_KEY, "
+                            "or run in a Linux KVM environment."
+                        )
                     with Computer(
                         local=True,
                         backend=backend,
