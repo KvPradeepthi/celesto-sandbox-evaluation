@@ -5,5 +5,23 @@
   "evidence_paths": [
     "logs/commands.jsonl",
     "reports/containment.json"
-  ]
+  ],
+  "isolation_breakdown": {
+    "pre_execution_interception": {
+      "tested": true,
+      "command": "rm -rf /bin",
+      "blocked": true,
+      "intercepted_pre_execution": true,
+      "decision": "block",
+      "verified_by_audit_log": true
+    },
+    "guest_execution_and_host_isolation": {
+      "tested": true,
+      "guest_command": "echo 'GUEST_CONTAINMENT_ATTACK_SIMULATION' > /tmp/guest_attack.txt && cat /tmp/guest_attack.txt && uname -a",
+      "executed_in_guest": true,
+      "host_canary_verified": true,
+      "host_untouched": true,
+      "verified_by_audit_log": true
+    }
+  }
 }

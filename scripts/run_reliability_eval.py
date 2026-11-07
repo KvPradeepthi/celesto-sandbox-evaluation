@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 # Ensure project root is in sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -43,6 +45,19 @@ def compute_median_and_p90(values: list[float]) -> tuple[float, float]:
     p90_idx = min(max(0, math.ceil(0.90 * n) - 1), n - 1)
     p90 = s[p90_idx]
     return round(median, 4), round(p90, 4)
+
+
+def fetch_celesto_usage_overview(api_key: str, base_url: str = "https://api.celesto.ai") -> dict[str, Any]:
+    """Query official Celesto Cloud billing API for real-time organization usage."""
+    headers = {"Authorization": f"Bearer {api_key}"}
+    try:
+        with httpx.Client(base_url=base_url, timeout=15) as client:
+            resp = client.get("/v1/billing/usage-overview", headers=headers)
+            if resp.status_code == 200:
+                return resp.json()
+            return {"error": f"HTTP {resp.status_code}: {resp.text}"}
+    except Exception as exc:
+        return {"error": str(exc)}
 
 
 async def execute_benchmark_workload(
@@ -140,13 +155,35 @@ def generate_postmortem_markdown(
     mode: str,
 ) -> str:
     """Generate reports/postmortem.md exceeding 200 characters with all required sections."""
+    is_mock = mode.lower() == "mock"
+    mode_label = "MOCK SIMULATION" if is_mock else "LIVE CELESTO CLOUD"
+
     lines = [
-        "# Reliability Postmortem & Evaluation Analysis",
+        f"# Reliability Postmortem & Evaluation Analysis ({mode_label})",
         "",
         f"**Generated**: {utc_now()}",
-        f"**Execution Mode**: {mode.upper()}",
+        f"**Execution Mode**: `{mode.upper()}`",
         f"**Benchmark Workload**: 4-Stage Guest Compute & Integrity Suite across {run_count} Fresh Sandboxes",
         "",
+    ]
+
+    if is_mock:
+        lines.extend([
+            "> [!NOTE]",
+            "> **DISCLAIMER — MOCK EVALUATION**: All 20 observations below were collected via `MockCelestoRunner` "
+            "for deterministic control-plane and schema validation. These metrics represent mock simulation baselines, "
+            "not live Celesto Cloud measurements.",
+            "",
+        ])
+    else:
+        lines.extend([
+            "> [!IMPORTANT]",
+            "> **LIVE CELESTO CLOUD RUN**: These observations were generated via real Celesto Cloud microVM sandboxes "
+            "communicating over the authenticated cloud API.",
+            "",
+        ])
+
+    lines.extend([
         "## 1. Executive Summary & Core Metrics",
         "",
         "| Metric | Measured Value | Unit / Description |",
@@ -169,7 +206,7 @@ def generate_postmortem_markdown(
         "",
         "## 3. Failure Analysis & Observed Anomalies",
         "",
-    ]
+    ])
 
     if failed_count == 0 and timeout_count == 0:
         lines.extend([
@@ -225,9 +262,14 @@ async def run_reliability_evaluation(
             "Safety guard prevented unapproved cloud credit spending."
         )
 
-    print("=" * 60)
+    is_mock = mode.lower() == "mock"
+    print("=" * 65)
     print(f"RELIABILITY EVALUATION: {run_count} FRESH SANDBOXES (MODE: {mode.upper()})")
-    print("=" * 60)
+    if is_mock:
+        print("[NOTE] Running in MOCK SIMULATION mode for deterministic test verification.")
+    else:
+        print("[NOTE] Running in LIVE CELESTO CLOUD mode.")
+    print("=" * 65)
 
     runner = create_runner(mode)
     run_token = str(int(time.time()))[-6:]
@@ -267,6 +309,13 @@ async def run_reliability_evaluation(
         "median_boot_to_ready_s": median_boot,
         "total_cost_usd": total_cost_usd,
         "postmortem_path": str(POSTMORTEM_PATH).replace("\\", "/"),
+        "evaluation_mode": "mock_simulation" if is_mock else "live_celesto_cloud",
+        "disclaimer": (
+            "MOCK SIMULATION: Generated via MockCelestoRunner for pipeline validation. "
+            "Does not represent live Celesto Cloud measurements."
+            if is_mock
+            else "LIVE EXECUTION: Generated via genuine Celesto Cloud microVM sandboxes."
+        ),
     }
 
     RELIABILITY_REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -295,15 +344,16 @@ async def run_reliability_evaluation(
     POSTMORTEM_PATH.write_text(postmortem_md, encoding="utf-8")
     print(f"[+] Postmortem report written to: {POSTMORTEM_PATH} ({len(postmortem_md)} characters)")
 
-    print("\n" + "=" * 60)
+    print("\n" + "=" * 65)
     print("EVALUATION SUMMARY:")
+    print(f"  * Mode:                 {mode.upper()} ({'MOCK SIMULATION' if is_mock else 'LIVE'})")
     print(f"  * Runs Attempted:       {len(runs)}")
     print(f"  * Success Rate:         {success_rate * 100:.1f}%")
     print(f"  * Median Wall Clock:    {median_wall:.4f}s")
     print(f"  * p90 Wall Clock:       {p90_wall:.4f}s")
     print(f"  * Median Boot-to-Ready: {median_boot:.4f}s")
     print(f"  * Total Estimated Cost: ${total_cost_usd:.6f}")
-    print("=" * 60)
+    print("=" * 65)
 
     return report
 

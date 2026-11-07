@@ -134,6 +134,87 @@ class CelestoRunner(SandboxRunner):
 
     def __init__(self) -> None:
         self.safety_guard = SafetyGuard()
+        self._active_computers: dict[str, Any] = {}
+
+    def get_or_create_computer(
+        self,
+        sandbox_name: str,
+        lifetime: str = "ephemeral",
+        timeout_seconds: int = 30,
+    ) -> Any:
+        """Retrieve existing computer handle for sandbox_name or provision a fresh one."""
+        if sandbox_name in self._active_computers:
+            return self._active_computers[sandbox_name]
+
+        provider = (os.getenv("CELESTO_PROVIDER") or "").lower()
+        backend = (os.getenv("CELESTO_BACKEND") or "firecracker").lower()
+
+        try:
+            from celesto import Computer  # type: ignore[import-not-found]
+        except ImportError as exc:
+            detail = ""
+            if platform.system() == "Windows":
+                detail = " On Windows, note that 'celesto-core' wheels are Linux/macOS only and require Linux KVM hardware virtualization (/dev/kvm)."
+            raise SandboxError(
+                f"Celesto SDK is not installed or dependencies are missing: {exc}.{detail} Use SANDBOX_MODE=mock for local evaluation without Celesto credentials/KVM."
+            ) from exc
+
+        if provider == "cloud" or backend == "cloud":
+            api_key = os.getenv("CELESTO_API_KEY")
+            if not api_key:
+                raise SandboxError(
+                    "CELESTO_API_KEY environment variable is required for CELESTO_BACKEND=cloud or CELESTO_PROVIDER=cloud"
+                )
+            base_url = os.getenv("CELESTO_BASE_URL", "https://api.celesto.ai")
+            computer = Computer(
+                provider="cloud",
+                api_key=api_key,
+                base_url=base_url,
+                lifetime=lifetime,
+            )
+            # Ensure instance is started
+            if hasattr(computer, "start"):
+                computer.start()
+            self._active_computers[sandbox_name] = computer
+            return computer
+        else:
+            if platform.system() == "Windows":
+                raise SandboxError(
+                    "Local microVM execution (Firecracker/QEMU) requires Linux KVM hardware virtualization (/dev/kvm). "
+                    "Windows hosts do not support native microVM isolation; configure CELESTO_PROVIDER=cloud with CELESTO_API_KEY, "
+                    "or run in a Linux KVM environment."
+                )
+            computer = Computer(
+                local=True,
+                backend=backend,
+                comm_channel="vsock",
+                internet_settings={"mode": "off"},
+            )
+            if hasattr(computer, "start"):
+                computer.start()
+            self._active_computers[sandbox_name] = computer
+            return computer
+
+    def stop(self, sandbox_name: str) -> None:
+        """Stop an active computer while retaining state."""
+        computer = self._active_computers.get(sandbox_name)
+        if computer and hasattr(computer, "stop"):
+            computer.stop()
+
+    def resume(self, sandbox_name: str) -> None:
+        """Resume a previously stopped computer."""
+        computer = self._active_computers.get(sandbox_name)
+        if computer and hasattr(computer, "resume"):
+            computer.resume()
+
+    def delete(self, sandbox_name: str) -> None:
+        """Terminate and clean up computer resources to prevent lingering instances."""
+        computer = self._active_computers.pop(sandbox_name, None)
+        if computer and hasattr(computer, "delete"):
+            try:
+                computer.delete()
+            except Exception:
+                pass
 
     async def run(
         self,
@@ -154,43 +235,10 @@ class CelestoRunner(SandboxRunner):
         provider = (os.getenv("CELESTO_PROVIDER") or "").lower()
         backend = (os.getenv("CELESTO_BACKEND") or "firecracker").lower()
 
-        try:
-            from celesto import Computer  # type: ignore[import-not-found]
-        except ImportError as exc:
-            detail = ""
-            if platform.system() == "Windows":
-                detail = " On Windows, note that 'celesto-core' wheels are Linux/macOS only and require Linux KVM hardware virtualization (/dev/kvm)."
-            raise SandboxError(
-                f"Celesto SDK is not installed or dependencies are missing: {exc}.{detail} Use SANDBOX_MODE=mock for local evaluation without Celesto credentials/KVM."
-            ) from exc
-
         def execute() -> ExecutionResult:
             try:
-                # Cloud execution branch (cross-platform, requires CELESTO_API_KEY)
-                if provider == "cloud" or backend == "cloud":
-                    api_key = os.getenv("CELESTO_API_KEY")
-                    if not api_key:
-                        raise SandboxError(
-                            "CELESTO_API_KEY environment variable is required for CELESTO_BACKEND=cloud or CELESTO_PROVIDER=cloud"
-                        )
-                    base_url = os.getenv("CELESTO_BASE_URL", "https://api.celesto.ai")
-                    with Computer(provider="cloud", api_key=api_key, base_url=base_url) as computer:
-                        result = computer.run(command, timeout=timeout_seconds)
-                else:
-                    # Local microVM execution branch (requires Linux KVM)
-                    if platform.system() == "Windows":
-                        raise SandboxError(
-                            "Local microVM execution (Firecracker/QEMU) requires Linux KVM hardware virtualization (/dev/kvm). "
-                            "Windows hosts do not support native microVM isolation; configure CELESTO_PROVIDER=cloud with CELESTO_API_KEY, "
-                            "or run in a Linux KVM environment."
-                        )
-                    with Computer(
-                        local=True,
-                        backend=backend,
-                        comm_channel="vsock",
-                        internet_settings={"mode": "off"},
-                    ) as computer:
-                        result = computer.run(command, timeout=timeout_seconds)
+                computer = self.get_or_create_computer(sandbox_name, timeout_seconds=timeout_seconds)
+                result = computer.run(command, timeout=timeout_seconds)
             except SandboxError:
                 raise
             except Exception as exc:

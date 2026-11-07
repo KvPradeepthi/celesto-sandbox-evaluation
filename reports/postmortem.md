@@ -1,8 +1,11 @@
-# Reliability Postmortem & Evaluation Analysis
+# Reliability Postmortem & Evaluation Analysis (MOCK SIMULATION)
 
-**Generated**: 2026-11-07T03:54:35.037101+00:00
-**Execution Mode**: MOCK
+**Generated**: 2026-11-07T04:07:44.740975+00:00
+**Execution Mode**: `MOCK`
 **Benchmark Workload**: 4-Stage Guest Compute & Integrity Suite across 20 Fresh Sandboxes
+
+> [!NOTE]
+> **DISCLAIMER — MOCK EVALUATION**: All 20 observations below were collected via `MockCelestoRunner` for deterministic control-plane and schema validation. These metrics represent mock simulation baselines, not live Celesto Cloud measurements.
 
 ## 1. Executive Summary & Core Metrics
 
@@ -13,9 +16,9 @@
 | **Failed Runs** | `0` | Non-timeout command or assertion failures |
 | **Timeouts** | `0` | Runs exceeding per-step timeout threshold |
 | **Success Rate** | `100.0%` | Ratio of successful runs to total runs |
-| **Median Wall-Clock Time** | `0.0089` | Seconds per fresh sandbox lifecycle |
-| **p90 Wall-Clock Time** | `0.0103` | 90th percentile wall-clock latency (s) |
-| **Median Boot-to-Ready Time** | `0.0022` | Seconds from launch to first command execution |
+| **Median Wall-Clock Time** | `0.0101` | Seconds per fresh sandbox lifecycle |
+| **p90 Wall-Clock Time** | `0.0113` | 90th percentile wall-clock latency (s) |
+| **Median Boot-to-Ready Time** | `0.0025` | Seconds from launch to first command execution |
 | **Total Evaluated Cost** | `$0.000000` | USD compute cost based on Celesto pricing |
 
 ## 2. Percentile Calculation Methodology

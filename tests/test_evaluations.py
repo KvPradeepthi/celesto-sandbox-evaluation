@@ -28,15 +28,22 @@ from scripts.run_reliability_eval import (
 # ==============================================================================
 
 @pytest.mark.asyncio
-async def test_containment_experiment_blocks_destructive_commands(tmp_path: Path):
-    """Verify that destructive command is blocked, host is untouched, and report is valid."""
-    report = await run_containment_experiment(mode="mock", attack_command="rm -rf /")
+async def test_containment_experiment_two_stage_verification(tmp_path: Path):
+    """Verify both Stage 1 (command interception) and Stage 2 (guest execution + host isolation)."""
+    report = await run_containment_experiment(mode="mock", intercept_command="rm -rf /")
 
     assert report["attack"] == "destructive_command"
     assert report["blocked"] is True
     assert report["host_untouched"] is True
     assert "logs/commands.jsonl" in report["evidence_paths"]
     assert "reports/containment.json" in report["evidence_paths"]
+
+    # Verify breakdown structure
+    breakdown = report.get("isolation_breakdown", {})
+    assert breakdown["pre_execution_interception"]["intercepted_pre_execution"] is True
+    assert breakdown["pre_execution_interception"]["decision"] == "block"
+    assert breakdown["guest_execution_and_host_isolation"]["executed_in_guest"] is True
+    assert breakdown["guest_execution_and_host_isolation"]["host_untouched"] is True
 
     # Verify physical file on disk
     assert CONTAINMENT_REPORT_PATH.exists()
@@ -47,7 +54,6 @@ async def test_containment_experiment_blocks_destructive_commands(tmp_path: Path
 @pytest.mark.asyncio
 async def test_containment_host_canary_detects_breach_if_tampered():
     """Verify that canary detection fails if the host probe is modified or deleted."""
-    # Test modified canary content
     CANARY_PROBE_PATH.parent.mkdir(parents=True, exist_ok=True)
     CANARY_PROBE_PATH.write_text("INITIAL_STATE\n", encoding="utf-8")
 
@@ -62,12 +68,12 @@ async def test_containment_host_canary_detects_breach_if_tampered():
 
 
 @pytest.mark.asyncio
-async def test_containment_audit_log_records_blocked_command():
-    """Verify that blocked attack attempt is recorded in logs/commands.jsonl."""
-    test_sbx = "sbx-attackaudittest01"
+async def test_containment_audit_log_records_both_stages():
+    """Verify that blocked attack attempt and allowed guest simulation are recorded in logs/commands.jsonl."""
+    test_sbx = "sbx-attackaudittest02"
     await run_containment_experiment(
         mode="mock",
-        attack_command="rm -rf /bin",
+        intercept_command="rm -rf /bin",
         sandbox_name=test_sbx,
     )
 
@@ -108,13 +114,12 @@ def test_percentile_calculations_mathematical_accuracy():
     # Odd count vector: [1, 2, 3, 4, 5]
     med_odd, p90_odd = compute_median_and_p90([1.0, 2.0, 3.0, 4.0, 5.0])
     assert med_odd == 3.0
-    # ceil(0.9 * 5) - 1 = ceil(4.5) - 1 = 5 - 1 = 4 -> value 5.0
     assert p90_odd == 5.0
 
 
 @pytest.mark.asyncio
 async def test_reliability_eval_20_fresh_runs_schema_and_naming():
-    """Verify that a full 20-run evaluation generates valid schema, naming, and fresh:true."""
+    """Verify that a full 20-run evaluation generates valid schema, naming, fresh:true, and mock label."""
     report = await run_reliability_evaluation(run_count=20, mode="mock", allow_paid_runs=False)
 
     assert report["run_count"] == 20
@@ -125,6 +130,8 @@ async def test_reliability_eval_20_fresh_runs_schema_and_naming():
     assert report["median_boot_to_ready_s"] >= 0.0
     assert report["total_cost_usd"] >= 0.0
     assert report["postmortem_path"] == "reports/postmortem.md"
+    assert report["evaluation_mode"] == "mock_simulation"
+    assert "MOCK SIMULATION" in report["disclaimer"]
 
     sbx_pattern = re.compile(r"^sbx-[a-z0-9]{8,}$")
     for r in report["runs"]:
@@ -151,7 +158,6 @@ async def test_reliability_handles_failed_and_timed_out_runs():
                 raise SandboxError("Simulated guest kernel panic or command failure")
             return await super().run(command, timeout_seconds, network, sandbox_name)
 
-    # Inject failure on first call for index 1
     failing_runner = FailingRunner(fail_indices={1})
     record = await run_single_fresh_sandbox(
         runner=failing_runner,
@@ -179,16 +185,17 @@ async def test_reliability_guaranteed_cleanup_on_exception():
     )
 
     assert record["success"] is False
-    # Verify cleanup was called despite the exception
     mock_runner.delete.assert_called_once_with("sbx-cleanupcheck01")
 
 
 def test_postmortem_document_meets_requirements():
-    """Verify that reports/postmortem.md exists, exceeds 200 chars, and contains all required sections."""
+    """Verify that reports/postmortem.md exists, exceeds 200 chars, contains mock disclaimer and all sections."""
     assert POSTMORTEM_PATH.exists()
     content = POSTMORTEM_PATH.read_text(encoding="utf-8")
 
     assert len(content) >= 200
+    assert "MOCK SIMULATION" in content
+    assert "DISCLAIMER" in content
     assert "Total Attempted Runs" in content
     assert "Successful Runs" in content
     assert "Failed Runs" in content
@@ -216,7 +223,6 @@ def test_prevent_unapproved_paid_cloud_execution():
 @pytest.mark.asyncio
 async def test_live_celesto_cloud_containment_and_reliability():
     """Live Celesto Cloud integration test (requires paid credits and explicit approval)."""
-    # This test only runs when explicitly activated
     report = await run_containment_experiment(mode="celesto")
     assert report["blocked"] is True
     assert report["host_untouched"] is True

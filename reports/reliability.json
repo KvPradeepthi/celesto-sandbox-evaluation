@@ -2,170 +2,172 @@
   "run_count": 20,
   "runs": [
     {
-      "sandbox_name": "sbx-rel01023674",
+      "sandbox_name": "sbx-rel01024464",
       "fresh": true,
       "success": true,
-      "wall_clock_s": 0.0097,
-      "boot_to_ready_s": 0.0024,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel02023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0095,
+      "wall_clock_s": 0.0105,
       "boot_to_ready_s": 0.0025,
       "cost_usd": 0.0
     },
     {
-      "sandbox_name": "sbx-rel03023674",
+      "sandbox_name": "sbx-rel02024464",
       "fresh": true,
       "success": true,
-      "wall_clock_s": 0.0091,
-      "boot_to_ready_s": 0.003,
+      "wall_clock_s": 0.0093,
+      "boot_to_ready_s": 0.0028,
       "cost_usd": 0.0
     },
     {
-      "sandbox_name": "sbx-rel04023674",
+      "sandbox_name": "sbx-rel03024464",
       "fresh": true,
       "success": true,
-      "wall_clock_s": 0.0096,
-      "boot_to_ready_s": 0.003,
+      "wall_clock_s": 0.011,
+      "boot_to_ready_s": 0.0044,
       "cost_usd": 0.0
     },
     {
-      "sandbox_name": "sbx-rel05023674",
+      "sandbox_name": "sbx-rel04024464",
       "fresh": true,
       "success": true,
-      "wall_clock_s": 0.0092,
-      "boot_to_ready_s": 0.0022,
+      "wall_clock_s": 0.0106,
+      "boot_to_ready_s": 0.002,
       "cost_usd": 0.0
     },
     {
-      "sandbox_name": "sbx-rel06023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0085,
-      "boot_to_ready_s": 0.0025,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel07023674",
+      "sandbox_name": "sbx-rel05024464",
       "fresh": true,
       "success": true,
       "wall_clock_s": 0.0101,
-      "boot_to_ready_s": 0.0017,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel08023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0068,
-      "boot_to_ready_s": 0.0019,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel09023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0087,
-      "boot_to_ready_s": 0.0022,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel10023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0066,
-      "boot_to_ready_s": 0.0016,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel11023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0103,
-      "boot_to_ready_s": 0.0022,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel12023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0068,
-      "boot_to_ready_s": 0.0019,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel13023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0084,
-      "boot_to_ready_s": 0.0016,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel14023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0064,
-      "boot_to_ready_s": 0.0018,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel15023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0062,
-      "boot_to_ready_s": 0.0015,
-      "cost_usd": 0.0
-    },
-    {
-      "sandbox_name": "sbx-rel16023674",
-      "fresh": true,
-      "success": true,
-      "wall_clock_s": 0.0114,
       "boot_to_ready_s": 0.0034,
       "cost_usd": 0.0
     },
     {
-      "sandbox_name": "sbx-rel17023674",
+      "sandbox_name": "sbx-rel06024464",
       "fresh": true,
       "success": true,
-      "wall_clock_s": 0.0117,
+      "wall_clock_s": 0.0113,
+      "boot_to_ready_s": 0.002,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel07024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0102,
+      "boot_to_ready_s": 0.0024,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel08024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0086,
+      "boot_to_ready_s": 0.0026,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel09024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0095,
       "boot_to_ready_s": 0.0017,
       "cost_usd": 0.0
     },
     {
-      "sandbox_name": "sbx-rel18023674",
+      "sandbox_name": "sbx-rel10024464",
       "fresh": true,
       "success": true,
-      "wall_clock_s": 0.0101,
-      "boot_to_ready_s": 0.0027,
+      "wall_clock_s": 0.0089,
+      "boot_to_ready_s": 0.0026,
       "cost_usd": 0.0
     },
     {
-      "sandbox_name": "sbx-rel19023674",
+      "sandbox_name": "sbx-rel11024464",
       "fresh": true,
       "success": true,
-      "wall_clock_s": 0.0085,
+      "wall_clock_s": 0.0128,
+      "boot_to_ready_s": 0.0039,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel12024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0094,
+      "boot_to_ready_s": 0.002,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel13024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0093,
       "boot_to_ready_s": 0.0025,
       "cost_usd": 0.0
     },
     {
-      "sandbox_name": "sbx-rel20023674",
+      "sandbox_name": "sbx-rel14024464",
       "fresh": true,
       "success": true,
-      "wall_clock_s": 0.0069,
-      "boot_to_ready_s": 0.0016,
+      "wall_clock_s": 0.0104,
+      "boot_to_ready_s": 0.0017,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel15024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0096,
+      "boot_to_ready_s": 0.0031,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel16024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0126,
+      "boot_to_ready_s": 0.0052,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel17024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0107,
+      "boot_to_ready_s": 0.0017,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel18024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.008,
+      "boot_to_ready_s": 0.0027,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel19024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.011,
+      "boot_to_ready_s": 0.0018,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel20024464",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0088,
+      "boot_to_ready_s": 0.0022,
       "cost_usd": 0.0
     }
   ],
   "success_rate": 1.0,
-  "median_wall_clock_s": 0.0089,
-  "p90_wall_clock_s": 0.0103,
-  "median_boot_to_ready_s": 0.0022,
+  "median_wall_clock_s": 0.0101,
+  "p90_wall_clock_s": 0.0113,
+  "median_boot_to_ready_s": 0.0025,
   "total_cost_usd": 0.0,
-  "postmortem_path": "reports/postmortem.md"
+  "postmortem_path": "reports/postmortem.md",
+  "evaluation_mode": "mock_simulation",
+  "disclaimer": "MOCK SIMULATION: Generated via MockCelestoRunner for pipeline validation. Does not represent live Celesto Cloud measurements."
 }
