@@ -67,18 +67,29 @@ def main() -> None:
         sys.exit(1)
 
     state = pre_usage.get("state")
+    available = pre_usage.get("available", False)
     trial_credit = pre_usage.get("trial_credit_remaining_usd")
     running_limit = pre_usage.get("running_limit", 1)
     running_count = pre_usage.get("running_count", 0)
     retained_count = pre_usage.get("retained_count", 0)
     print(f"  Account State:        {state}")
+    print(f"  Available:            {available}")
     print(f"  Trial Credit Left:    ${trial_credit} USD")
     print(f"  Running Concurrency:  {running_count} / {running_limit}")
     print(f"  Retained Sandboxes:   {retained_count}")
 
-    if trial_credit is None or trial_credit == "0.00" or float(str(trial_credit).replace(",", "")) <= 0.0:
-        print(f"  [!] ERROR: Account lacks sufficient trial credits (${trial_credit} USD). Stopping before provisioning.")
+    if not available:
+        print(f"  [!] ERROR: Celesto account reports available=False. Stopping before provisioning.")
         sys.exit(1)
+
+    if trial_credit is not None:
+        try:
+            val = float(str(trial_credit).replace(",", ""))
+            if val <= 0.0:
+                print(f"  [!] ERROR: Account lacks sufficient trial credits (${trial_credit} USD). Stopping before provisioning.")
+                sys.exit(1)
+        except ValueError:
+            pass
 
     if running_count >= running_limit:
         print(f"  [!] ERROR: Running count ({running_count}) already at or above limit ({running_limit}). Stopping before provisioning.")
@@ -138,6 +149,17 @@ def main() -> None:
         if stderr:
             print(f"  [!] Guest Stderr: {stderr}")
 
+    except Exception as exc:
+        err_str = str(exc)
+        if "402" in err_str:
+            print(f"\n[!] BILLING REQUIREMENT: Celesto Cloud returned HTTP 402.")
+            print("    Reason: The free trial credits have not been activated yet on this account.")
+            print("    Action: Visit https://app.celesto.ai (or your Celesto Cloud dashboard) and click 'Start Free Trial'.")
+            req_id = err_str.split("Request ID:")[-1].strip() if "Request ID:" in err_str else "N/A"
+            print(f"    Request ID: {req_id}")
+        else:
+            print(f"\n[!] ERROR during cloud execution: {exc}")
+        sys.exit(1)
     finally:
         # 4. Immediate Guaranteed Cleanup
         print("\n[4/5] Deleting computer and cleaning up cloud resources...")
