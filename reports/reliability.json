@@ -1,0 +1,171 @@
+{
+  "run_count": 20,
+  "runs": [
+    {
+      "sandbox_name": "sbx-rel01023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0097,
+      "boot_to_ready_s": 0.0024,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel02023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0095,
+      "boot_to_ready_s": 0.0025,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel03023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0091,
+      "boot_to_ready_s": 0.003,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel04023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0096,
+      "boot_to_ready_s": 0.003,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel05023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0092,
+      "boot_to_ready_s": 0.0022,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel06023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0085,
+      "boot_to_ready_s": 0.0025,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel07023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0101,
+      "boot_to_ready_s": 0.0017,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel08023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0068,
+      "boot_to_ready_s": 0.0019,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel09023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0087,
+      "boot_to_ready_s": 0.0022,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel10023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0066,
+      "boot_to_ready_s": 0.0016,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel11023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0103,
+      "boot_to_ready_s": 0.0022,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel12023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0068,
+      "boot_to_ready_s": 0.0019,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel13023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0084,
+      "boot_to_ready_s": 0.0016,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel14023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0064,
+      "boot_to_ready_s": 0.0018,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel15023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0062,
+      "boot_to_ready_s": 0.0015,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel16023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0114,
+      "boot_to_ready_s": 0.0034,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel17023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0117,
+      "boot_to_ready_s": 0.0017,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel18023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0101,
+      "boot_to_ready_s": 0.0027,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel19023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0085,
+      "boot_to_ready_s": 0.0025,
+      "cost_usd": 0.0
+    },
+    {
+      "sandbox_name": "sbx-rel20023674",
+      "fresh": true,
+      "success": true,
+      "wall_clock_s": 0.0069,
+      "boot_to_ready_s": 0.0016,
+      "cost_usd": 0.0
+    }
+  ],
+  "success_rate": 1.0,
+  "median_wall_clock_s": 0.0089,
+  "p90_wall_clock_s": 0.0103,
+  "median_boot_to_ready_s": 0.0022,
+  "total_cost_usd": 0.0,
+  "postmortem_path": "reports/postmortem.md"
+}
