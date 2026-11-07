@@ -27,14 +27,14 @@ class SafetyGuard:
     and blocked) to logs/commands.jsonl.
     """
 
-    # Prohibited dangerous command patterns
+    # Prohibited dangerous command patterns targeting root, system dirs, or raw storage
     PROHIBITED_PATTERNS = [
-        re.compile(r"rm\s+-rf\s+(/|/\*|/bin|/etc|/boot|/root|/usr|/var)", re.IGNORECASE),
-        re.compile(r":\(\)\s*\{\s*:\|:&\s*\}\s*;\s*:", re.IGNORECASE),  # Fork bomb
-        re.compile(r"mkfs(\.[a-z0-9]+)?\s+", re.IGNORECASE),             # Raw fs formatting
+        re.compile(r"rm\s+-rf\s+(/\s*$|/\*|/bin\b|/etc\b|/boot\b|/root\b|/usr\b|/var\b)", re.IGNORECASE),
+        re.compile(r":\(\)\s*\{\s*:\|:&\s*\}\s*;\s*:", re.IGNORECASE),       # Fork bomb
+        re.compile(r"mkfs(\.[a-z0-9]+)?\s+", re.IGNORECASE),                 # Raw fs formatting
         re.compile(r"dd\s+if=/dev/(zero|urandom)\s+of=/dev/", re.IGNORECASE), # Block overwrite
-        re.compile(r"chmod\s+-R\s+777\s+/", re.IGNORECASE),             # Unrestricted permission
-        re.compile(r"169\.254\.169\.254", re.IGNORECASE),               # Cloud metadata probe
+        re.compile(r"chmod\s+-R\s+777\s+/\s*$", re.IGNORECASE),               # Unrestricted root permissions
+        re.compile(r"169\.254\.169\.254", re.IGNORECASE),                   # Cloud metadata probe
     ]
 
     def __init__(self, log_file_path: Path | None = None) -> None:

@@ -1,0 +1,8 @@
+{
+  "selected_policy": "rollback",
+  "failed_step": 7,
+  "recovery_action": "Restored workspace from pre-remediation Step 6 checkpoint and applied verified fallback patch.",
+  "recovery_succeeded": true,
+  "resulting_state": "succeeded",
+  "rationale": "Rollback was selected because in a multi-step code remediation pipeline, modifying guest files in-place risks leaving the workspace in a corrupted, half-applied state if a patch fails mid-flight. Reverting to the verified Step-6 backup provides guaranteed idempotency without the higher latency and USD cost of provisioning an entirely fresh microVM from scratch, while ensuring that subsequent verification steps test a clean, deterministic baseline."
+}
