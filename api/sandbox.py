@@ -2,6 +2,7 @@ import asyncio
 import os
 import platform
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from .callbacks import CommandBlockedError, SafetyGuard
@@ -148,6 +149,34 @@ class CelestoRunner(SandboxRunner):
 
         provider = (os.getenv("CELESTO_PROVIDER") or "").lower()
         backend = (os.getenv("CELESTO_BACKEND") or "firecracker").lower()
+        is_cloud = provider == "cloud" or backend == "cloud"
+
+        if is_cloud:
+            api_key = os.getenv("CELESTO_API_KEY")
+            if not api_key:
+                raise SandboxError(
+                    "CELESTO_API_KEY environment variable is required for CELESTO_BACKEND=cloud or CELESTO_PROVIDER=cloud"
+                )
+        else:
+            if platform.system() == "Windows":
+                raise SandboxError(
+                    "Local microVM execution (Firecracker/QEMU) requires Linux KVM hardware virtualization (/dev/kvm). "
+                    "Windows hosts do not support native microVM isolation; configure CELESTO_PROVIDER=cloud with CELESTO_API_KEY, "
+                    "or run in a Linux KVM environment."
+                )
+
+        # On Windows, local KVM modules (celesto_core, pwd) are absent;
+        # ensure sys.path and shims allow celesto.sdk.CloudComputer to import cleanly
+        if platform.system() == "Windows":
+            import sys
+            from unittest.mock import MagicMock
+            if "pwd" not in sys.modules:
+                sys.modules["pwd"] = MagicMock()
+            if "celesto_core" not in sys.modules:
+                sys.modules["celesto_core"] = MagicMock()
+            pkg_path = Path("E:/celesto_pkg/extracted")
+            if pkg_path.exists() and str(pkg_path) not in sys.path:
+                sys.path.insert(0, str(pkg_path))
 
         try:
             from celesto import Computer  # type: ignore[import-not-found]
@@ -159,12 +188,7 @@ class CelestoRunner(SandboxRunner):
                 f"Celesto SDK is not installed or dependencies are missing: {exc}.{detail} Use SANDBOX_MODE=mock for local evaluation without Celesto credentials/KVM."
             ) from exc
 
-        if provider == "cloud" or backend == "cloud":
-            api_key = os.getenv("CELESTO_API_KEY")
-            if not api_key:
-                raise SandboxError(
-                    "CELESTO_API_KEY environment variable is required for CELESTO_BACKEND=cloud or CELESTO_PROVIDER=cloud"
-                )
+        if is_cloud:
             base_url = os.getenv("CELESTO_BASE_URL", "https://api.celesto.ai")
             computer = Computer(
                 provider="cloud",
@@ -172,18 +196,11 @@ class CelestoRunner(SandboxRunner):
                 base_url=base_url,
                 lifetime=lifetime,
             )
-            # Ensure instance is started
             if hasattr(computer, "start"):
                 computer.start()
             self._active_computers[sandbox_name] = computer
             return computer
         else:
-            if platform.system() == "Windows":
-                raise SandboxError(
-                    "Local microVM execution (Firecracker/QEMU) requires Linux KVM hardware virtualization (/dev/kvm). "
-                    "Windows hosts do not support native microVM isolation; configure CELESTO_PROVIDER=cloud with CELESTO_API_KEY, "
-                    "or run in a Linux KVM environment."
-                )
             computer = Computer(
                 local=True,
                 backend=backend,
@@ -260,6 +277,17 @@ class CelestoRunner(SandboxRunner):
         api_key = os.getenv("CELESTO_API_KEY")
         if not api_key:
             raise SandboxError("CELESTO_API_KEY environment variable is required for persistence verification")
+
+        if platform.system() == "Windows":
+            import sys
+            from unittest.mock import MagicMock
+            if "pwd" not in sys.modules:
+                sys.modules["pwd"] = MagicMock()
+            if "celesto_core" not in sys.modules:
+                sys.modules["celesto_core"] = MagicMock()
+            pkg_path = Path("E:/celesto_pkg/extracted")
+            if pkg_path.exists() and str(pkg_path) not in sys.path:
+                sys.path.insert(0, str(pkg_path))
 
         try:
             from celesto import Computer

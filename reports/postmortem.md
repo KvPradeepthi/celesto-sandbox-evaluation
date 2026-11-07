@@ -1,6 +1,6 @@
 # Reliability Postmortem & Evaluation Analysis (MOCK SIMULATION)
 
-**Generated**: 2026-11-07T04:07:44.740975+00:00
+**Generated**: 2026-11-07T04:22:57.166309+00:00
 **Execution Mode**: `MOCK`
 **Benchmark Workload**: 4-Stage Guest Compute & Integrity Suite across 20 Fresh Sandboxes
 
@@ -16,10 +16,10 @@
 | **Failed Runs** | `0` | Non-timeout command or assertion failures |
 | **Timeouts** | `0` | Runs exceeding per-step timeout threshold |
 | **Success Rate** | `100.0%` | Ratio of successful runs to total runs |
-| **Median Wall-Clock Time** | `0.0101` | Seconds per fresh sandbox lifecycle |
-| **p90 Wall-Clock Time** | `0.0113` | 90th percentile wall-clock latency (s) |
-| **Median Boot-to-Ready Time** | `0.0025` | Seconds from launch to first command execution |
-| **Total Evaluated Cost** | `$0.000000` | USD compute cost based on Celesto pricing |
+| **Median Wall-Clock Time** | `0.0110` | Seconds per fresh sandbox lifecycle |
+| **p90 Wall-Clock Time** | `0.0134` | 90th percentile wall-clock latency (s) |
+| **Median Boot-to-Ready Time** | `0.0027` | Seconds from launch to first command execution |
+| **Total Evaluated Cost** | `$0.000001` | USD compute cost based on Celesto pricing |
 
 ## 2. Percentile Calculation Methodology
 
@@ -38,7 +38,7 @@ Zero execution failures or timeouts were encountered across all 20 fresh runs.
 
 Celesto Cloud bills compute on microVM size tiers based on actively checkpointed execution seconds (`UsageBySizeResponse.checkpointed_seconds`):
 - **Base Rate**: Micro/Small instances are priced at approximately $0.10/hour ($0.000028/second).
-- **Calculated Run Cost**: Across 20 fresh runs, total active execution time was measured, yielding a total estimated cost of **$0.000000 USD**.
+- **Calculated Run Cost**: Across 20 fresh runs, total active execution time was measured, yielding a total estimated cost of **$0.000001 USD**.
 - **Measurement Limitation**: Per-second granularity is tracked locally and reconciled against Celesto Cloud's Autumn invoicing API. Sub-cent microtransactions are batched periodically by the provider.
 
 ## 5. System Limitations & Concurrency Constraints

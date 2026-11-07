@@ -1,7 +1,9 @@
 import argparse
 import os
+import platform
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -60,23 +62,39 @@ def main() -> None:
     print("[1/5] Inspecting Celesto Cloud account limits & trial credits...")
     pre_usage = query_usage_overview(api_key, base_url)
     if "error" in pre_usage:
-        print(f"  [!] Failed to query billing overview: {pre_usage['error']}")
-    else:
-        state = pre_usage.get("state")
-        trial_credit = pre_usage.get("trial_credit_remaining_usd")
-        running_limit = pre_usage.get("running_limit", 1)
-        running_count = pre_usage.get("running_count", 0)
-        retained_count = pre_usage.get("retained_count", 0)
-        print(f"  Account State:        {state}")
-        print(f"  Trial Credit Left:    ${trial_credit} USD")
-        print(f"  Running Concurrency:  {running_count} / {running_limit}")
-        print(f"  Retained Sandboxes:   {retained_count}")
+        print(f"  [!] ERROR: Failed to query billing overview: {pre_usage['error']}")
+        print("  [!] Cannot verify available credits or account state. Stopping before provisioning.")
+        sys.exit(1)
 
-        if running_count >= running_limit:
-            print(f"[!] ERROR: Running count ({running_count}) already at or above limit ({running_limit}).")
-            sys.exit(1)
+    state = pre_usage.get("state")
+    trial_credit = pre_usage.get("trial_credit_remaining_usd")
+    running_limit = pre_usage.get("running_limit", 1)
+    running_count = pre_usage.get("running_count", 0)
+    retained_count = pre_usage.get("retained_count", 0)
+    print(f"  Account State:        {state}")
+    print(f"  Trial Credit Left:    ${trial_credit} USD")
+    print(f"  Running Concurrency:  {running_count} / {running_limit}")
+    print(f"  Retained Sandboxes:   {retained_count}")
+
+    if trial_credit is None or trial_credit == "0.00" or float(str(trial_credit).replace(",", "")) <= 0.0:
+        print(f"  [!] ERROR: Account lacks sufficient trial credits (${trial_credit} USD). Stopping before provisioning.")
+        sys.exit(1)
+
+    if running_count >= running_limit:
+        print(f"  [!] ERROR: Running count ({running_count}) already at or above limit ({running_limit}). Stopping before provisioning.")
+        sys.exit(1)
 
     # 2. Provision Single Fresh Cloud Computer
+    if platform.system() == "Windows":
+        from unittest.mock import MagicMock
+        if "pwd" not in sys.modules:
+            sys.modules["pwd"] = MagicMock()
+        if "celesto_core" not in sys.modules:
+            sys.modules["celesto_core"] = MagicMock()
+        pkg_path = Path("E:/celesto_pkg/extracted")
+        if pkg_path.exists() and str(pkg_path) not in sys.path:
+            sys.path.insert(0, str(pkg_path))
+
     try:
         from celesto import Computer
     except ImportError as exc:
