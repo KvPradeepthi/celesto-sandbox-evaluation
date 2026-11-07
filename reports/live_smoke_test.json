@@ -1,0 +1,39 @@
+{
+  "test": "live_celesto_cloud_single_smoke_test",
+  "timestamp": "2026-11-07T05:13:09.058808+00:00",
+  "computer_id": "cmp_ec08d76023b7",
+  "template_id": "scratch",
+  "instance_tier": "Micro (1 vCPU, 512MB RAM, 7GB disk)",
+  "boot_to_ready_s": 7.3914,
+  "wall_clock_s": 11.5829,
+  "commands": [
+    {
+      "command": "uname -a",
+      "exit_code": 0,
+      "stdout": "Linux celesto 7.3.0 #1 SMP PREEMPT_DYNAMIC Wed Oct 28 05:19:43 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+      "duration_s": 1.0276
+    },
+    {
+      "command": "cat /etc/os-release",
+      "exit_code": 0,
+      "stdout": "PRETTY_NAME=\"Ubuntu 24.04.5 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\nVERSION=\"24.04.5 LTS (Noble Numbat)\"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nUBUNTU_CODENAME=noble\nLOGO=ubuntu-logo",
+      "duration_s": 0.605
+    }
+  ],
+  "deletion_verified": true,
+  "billing_pre": {
+    "state": "trial",
+    "trial_credit_remaining_usd": "5.0",
+    "running_count": 0,
+    "retained_count": 0,
+    "month_to_date_estimated_cost_usd": "0"
+  },
+  "billing_post": {
+    "state": "trial",
+    "trial_credit_remaining_usd": "4.999979166666666666666666667",
+    "running_count": 0,
+    "retained_count": 0,
+    "month_to_date_estimated_cost_usd": "0"
+  },
+  "estimated_compute_cost_usd": 6.5e-05
+}
