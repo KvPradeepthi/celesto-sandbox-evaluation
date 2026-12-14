@@ -1,3 +1,4 @@
+import os
 import re
 from datetime import datetime
 from typing import Any, Literal
@@ -13,6 +14,14 @@ RunState = Literal[
     "timed_out",
     "deleted",
 ]
+
+
+def _default_timeout_seconds() -> int:
+    try:
+        val = int(os.getenv("RUN_TIMEOUT_SECONDS", "30"))
+        return min(max(val, 1), 300)
+    except ValueError:
+        return 30
 
 
 class HealthResponse(BaseModel):
@@ -32,7 +41,7 @@ class RunCreateRequest(BaseModel):
 
     # Optional execution parameters
     command: str | None = Field(default=None, max_length=4000)
-    timeout_seconds: int = Field(default=30, ge=1, le=300)
+    timeout_seconds: int = Field(default_factory=_default_timeout_seconds, ge=1, le=300)
     network: Literal["disabled", "restricted"] = "disabled"
     idempotency_key: str | None = Field(default=None, max_length=128)
     metadata: dict[str, Any] | None = None
@@ -65,6 +74,7 @@ class RunResponse(BaseModel):
     command: str | None = None
     output: str | None = None
     error: str | None = None
+    metadata: dict[str, Any] | None = None
     created_at: str | datetime
     completed_at: str | datetime | None = None
     idempotency_key: str | None = None

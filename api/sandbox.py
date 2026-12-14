@@ -1,8 +1,10 @@
 import asyncio
 import os
 import platform
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from .callbacks import CommandBlockedError, SafetyGuard
@@ -29,6 +31,19 @@ class SandboxRunner:
     ) -> ExecutionResult:
         raise NotImplementedError
 
+    def get_computer(self, sandbox_name: str) -> Any | None:
+        return None
+
+    def get_computer_id(self, sandbox_name: str) -> str | None:
+        comp = self.get_computer(sandbox_name)
+        return getattr(comp, "id", None) if comp is not None else None
+
+    def get_last_boot_to_ready_s(self, sandbox_name: str) -> float | None:
+        return None
+
+    def delete(self, sandbox_name: str) -> bool:
+        return False
+
 
 class MockCelestoRunner(SandboxRunner):
     """Deterministic in-memory runner used for testing; never executes host commands."""
@@ -37,6 +52,35 @@ class MockCelestoRunner(SandboxRunner):
         self.safety_guard = SafetyGuard()
         self._virtual_fs: dict[str, dict[str, str]] = {}
         self._states: dict[str, str] = {}
+        self._active_computers: dict[str, Any] = {}
+        self._computer_ids: dict[str, str] = {}
+        self._last_boot_to_ready_s: dict[str, float] = {}
+
+    def get_computer(self, sandbox_name: str) -> Any | None:
+        return self._active_computers.get(sandbox_name)
+
+    def get_computer_id(self, sandbox_name: str) -> str | None:
+        comp = self._active_computers.get(sandbox_name)
+        if comp is not None:
+            return getattr(comp, "id", None)
+        return self._computer_ids.get(sandbox_name)
+
+    def get_last_boot_to_ready_s(self, sandbox_name: str) -> float | None:
+        return self._last_boot_to_ready_s.get(sandbox_name)
+
+    def _ensure_mock_computer(self, sandbox_name: str) -> Any:
+        if sandbox_name not in self._active_computers:
+            t0 = time.perf_counter()
+            mock_id = f"mock-{sandbox_name}"
+            self._active_computers[sandbox_name] = SimpleNamespace(
+                id=mock_id,
+                sandbox_name=sandbox_name,
+                status="running",
+            )
+            self._computer_ids[sandbox_name] = mock_id
+            self._states[sandbox_name] = "running"
+            self._last_boot_to_ready_s[sandbox_name] = round(time.perf_counter() - t0, 6)
+        return self._active_computers[sandbox_name]
 
     async def run(
         self,
@@ -53,6 +97,7 @@ class MockCelestoRunner(SandboxRunner):
         except CommandBlockedError as exc:
             raise SandboxError(f"Command blocked by safety callback: {exc}") from exc
 
+        self._ensure_mock_computer(sandbox_name)
         cmd = command.strip()
 
         # Simulate virtual filesystem writes: echo 'content' > /path/to/file
@@ -90,13 +135,24 @@ class MockCelestoRunner(SandboxRunner):
 
     def stop(self, sandbox_name: str) -> None:
         self._states[sandbox_name] = "stopped"
+        if sandbox_name in self._active_computers:
+            self._active_computers[sandbox_name].status = "stopped"
 
     def resume(self, sandbox_name: str) -> None:
         self._states[sandbox_name] = "running"
+        if sandbox_name in self._active_computers:
+            self._active_computers[sandbox_name].status = "running"
 
-    def delete(self, sandbox_name: str) -> None:
+    def delete(self, sandbox_name: str) -> bool:
+        existed = (
+            sandbox_name in self._active_computers
+            or sandbox_name in self._states
+            or sandbox_name in self._virtual_fs
+        )
+        self._active_computers.pop(sandbox_name, None)
         self._virtual_fs.pop(sandbox_name, None)
         self._states.pop(sandbox_name, None)
+        return existed
 
     async def verify_persistence(self, sandbox_name: str) -> dict[str, Any]:
         """Exercise the stop/start computer persistence lifecycle in mock mode."""
@@ -136,6 +192,25 @@ class CelestoRunner(SandboxRunner):
     def __init__(self) -> None:
         self.safety_guard = SafetyGuard()
         self._active_computers: dict[str, Any] = {}
+        self._computer_ids: dict[str, str] = {}
+        self._last_boot_to_ready_s: dict[str, float] = {}
+
+    def get_computer(self, sandbox_name: str) -> Any | None:
+        """Return the active computer handle for sandbox_name if tracked."""
+        return self._active_computers.get(sandbox_name)
+
+    def get_computer_id(self, sandbox_name: str) -> str | None:
+        """Return the tracked or last known provider computer ID for sandbox_name."""
+        comp = self._active_computers.get(sandbox_name)
+        if comp is not None:
+            comp_id = getattr(comp, "id", None)
+            if comp_id:
+                return str(comp_id)
+        return self._computer_ids.get(sandbox_name)
+
+    def get_last_boot_to_ready_s(self, sandbox_name: str) -> float | None:
+        """Return measured start() boot-to-ready duration in seconds, if recorded."""
+        return self._last_boot_to_ready_s.get(sandbox_name)
 
     def get_or_create_computer(
         self,
@@ -194,12 +269,9 @@ class CelestoRunner(SandboxRunner):
                 provider="cloud",
                 api_key=api_key,
                 base_url=base_url,
+                template_id=os.getenv("CELESTO_TEMPLATE_ID", "scratch"),
                 lifetime=lifetime,
             )
-            if hasattr(computer, "start"):
-                computer.start()
-            self._active_computers[sandbox_name] = computer
-            return computer
         else:
             computer = Computer(
                 local=True,
@@ -207,10 +279,36 @@ class CelestoRunner(SandboxRunner):
                 comm_channel="vsock",
                 internet_settings={"mode": "off"},
             )
+
+        # Register handle before start() so partial provisioning can always be cleaned up
+        self._active_computers[sandbox_name] = computer
+        t_boot_start = time.perf_counter()
+        try:
             if hasattr(computer, "start"):
                 computer.start()
-            self._active_computers[sandbox_name] = computer
-            return computer
+        except Exception as start_exc:
+            partial_id = getattr(computer, "id", None)
+            if isinstance(partial_id, str) and partial_id:
+                self._computer_ids[sandbox_name] = partial_id
+            cleanup_err: Exception | None = None
+            try:
+                self.delete(sandbox_name)
+            except Exception as exc:
+                cleanup_err = exc
+            if cleanup_err is not None:
+                raise SandboxError(
+                    f"Sandbox provisioning failed for {sandbox_name}: {start_exc}; "
+                    f"cleanup also failed: {cleanup_err}"
+                ) from start_exc
+            raise SandboxError(
+                f"Sandbox provisioning failed for {sandbox_name}: {start_exc}"
+            ) from start_exc
+
+        self._last_boot_to_ready_s[sandbox_name] = round(time.perf_counter() - t_boot_start, 4)
+        comp_id = getattr(computer, "id", None)
+        if isinstance(comp_id, str) and comp_id:
+            self._computer_ids[sandbox_name] = comp_id
+        return computer
 
     def stop(self, sandbox_name: str) -> None:
         """Stop an active computer while retaining state."""
@@ -224,14 +322,30 @@ class CelestoRunner(SandboxRunner):
         if computer and hasattr(computer, "resume"):
             computer.resume()
 
-    def delete(self, sandbox_name: str) -> None:
-        """Terminate and clean up computer resources to prevent lingering instances."""
-        computer = self._active_computers.pop(sandbox_name, None)
-        if computer and hasattr(computer, "delete"):
+    def delete(self, sandbox_name: str) -> bool:
+        """Terminate and clean up computer resources explicitly.
+
+        Returns True when a tracked computer is deleted, False if no computer
+        is tracked for sandbox_name, and raises SandboxError if deletion fails.
+        """
+        computer = self._active_computers.get(sandbox_name)
+        if computer is None:
+            return False
+
+        comp_id = getattr(computer, "id", None)
+        if isinstance(comp_id, str) and comp_id:
+            self._computer_ids[sandbox_name] = comp_id
+
+        if hasattr(computer, "delete"):
             try:
                 computer.delete()
-            except Exception:
-                pass
+            except Exception as exc:
+                raise SandboxError(
+                    f"Failed to delete sandbox '{sandbox_name}' (computer_id={comp_id}): {exc}"
+                ) from exc
+
+        self._active_computers.pop(sandbox_name, None)
+        return True
 
     async def run(
         self,
@@ -304,8 +418,10 @@ class CelestoRunner(SandboxRunner):
                 provider="cloud",
                 api_key=api_key,
                 base_url=base_url,
+                template_id=os.getenv("CELESTO_TEMPLATE_ID", "scratch"),
                 lifetime="persistent",
             )
+            main_exc: BaseException | None = None
             try:
                 # 1. Start computer and capture stable ID
                 computer.start()
@@ -338,9 +454,23 @@ class CelestoRunner(SandboxRunner):
                     "resume_state": "running",
                     "id_preserved": initial_id == resumed_id,
                 }
+            except BaseException as exc:
+                main_exc = exc
+                raise
             finally:
                 # 6. Guaranteed cleanup to avoid credit leak
-                computer.delete()
+                try:
+                    computer.delete()
+                except Exception as cleanup_exc:
+                    if main_exc is not None:
+                        raise SandboxError(
+                            f"{main_exc}; cleanup also failed for '{sandbox_name}' "
+                            f"(computer_id={getattr(computer, 'id', None)}): {cleanup_exc}"
+                        ) from main_exc
+                    raise SandboxError(
+                        f"Failed to delete persistent sandbox '{sandbox_name}' "
+                        f"(computer_id={getattr(computer, 'id', None)}): {cleanup_exc}"
+                    ) from cleanup_exc
 
         return await asyncio.to_thread(_run_persistence_cycle)
 

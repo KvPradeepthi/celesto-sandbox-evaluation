@@ -3,6 +3,7 @@ import logging
 import os
 import uuid
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -26,21 +27,53 @@ DATABASE_URL = (
 SANDBOX_MODE = os.getenv("SANDBOX_MODE", "mock")
 MAX_CONCURRENT_RUNS = int(os.getenv("MAX_CONCURRENT_RUNS", "4"))
 
-ledger = RunLedger(DATABASE_URL)
+_is_postgres = DATABASE_URL.startswith(("postgresql://", "postgres://"))
+ledger = RunLedger(DATABASE_URL, eager_init=not _is_postgres)
 runner = create_runner(SANDBOX_MODE)
 semaphore = asyncio.Semaphore(MAX_CONCURRENT_RUNS)
+background_tasks: set[asyncio.Task[Any]] = set()
+
+
+def _schedule_background_run(
+    run_id: str,
+    sandbox_name: str,
+    command: str,
+    timeout_seconds: int,
+    network: str,
+) -> asyncio.Task[Any]:
+    """Create and track an asyncio background task with strong reference retention."""
+    task = asyncio.create_task(
+        execute_run(
+            run_id=run_id,
+            sandbox_name=sandbox_name,
+            command=command,
+            timeout_seconds=timeout_seconds,
+            network=network,
+        )
+    )
+    background_tasks.add(task)
+    task.add_done_callback(background_tasks.discard)
+    return task
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Recover any uncompleted runs from prior crashed instances
     try:
+        ledger.ensure_initialized()
         recovered = ledger.recover_pending_runs()
         if recovered:
             logger.info("Recovered %d pending runs on startup", recovered)
     except Exception as exc:
-        logger.warning("Could not run recovery on startup: %s", exc)
-    yield
+        logger.warning("Could not initialize/recover ledger on startup: %s", exc)
+    try:
+        yield
+    finally:
+        if background_tasks:
+            logger.info("Cancelling %d active background run task(s) on shutdown", len(background_tasks))
+            pending = list(background_tasks)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
 
 
 app = FastAPI(
@@ -85,6 +118,7 @@ def format_response(run: dict) -> RunResponse:
         command=run.get("command"),
         output=run.get("output"),
         error=run.get("error"),
+        metadata=run.get("metadata"),
         created_at=run["created_at"],
         completed_at=run.get("completed_at"),
         idempotency_key=run.get("idempotency_key"),
@@ -172,14 +206,12 @@ async def create_api_run(request: RunCreateRequest) -> RunResponse:
     )
 
     if request.command and request.state in ("created", "ready"):
-        asyncio.create_task(
-            execute_run(
-                run_id=request.run_id,
-                sandbox_name=request.sandbox_name,
-                command=request.command,
-                timeout_seconds=request.timeout_seconds,
-                network=request.network,
-            )
+        _schedule_background_run(
+            run_id=request.run_id,
+            sandbox_name=request.sandbox_name,
+            command=request.command,
+            timeout_seconds=request.timeout_seconds,
+            network=request.network,
         )
 
     return format_response(run)
@@ -241,14 +273,12 @@ async def create_legacy_run(request: LegacyRunRequest) -> RunResponse:
         idempotency_key=request.idempotency_key,
     )
 
-    asyncio.create_task(
-        execute_run(
-            run_id=run_id,
-            sandbox_name=sandbox_name,
-            command=request.command,
-            timeout_seconds=request.timeout_seconds,
-            network=request.network,
-        )
+    _schedule_background_run(
+        run_id=run_id,
+        sandbox_name=sandbox_name,
+        command=request.command,
+        timeout_seconds=request.timeout_seconds,
+        network=request.network,
     )
     return format_response(run)
 
@@ -276,29 +306,99 @@ async def execute_run(
         except Exception:
             return
 
+        exec_state = "failed"
+        exec_output: str | None = None
+        exec_error: str | None = None
+        was_cancelled = False
+
         try:
             result = await asyncio.wait_for(
                 runner.run(command, timeout_seconds, network, sandbox_name=sandbox_name),
                 timeout=timeout_seconds,
             )
+            exec_state = "succeeded"
+            exec_output = result.output
         except asyncio.TimeoutError:
-            ledger.update(
-                run_id,
-                "timed_out",
-                error="execution exceeded timeout policy",
-                completed=True,
-            )
+            exec_state = "timed_out"
+            exec_error = "execution exceeded timeout policy"
         except SandboxError as exc:
-            ledger.update(run_id, "failed", error=str(exc), completed=True)
+            exec_state = "failed"
+            exec_error = str(exc)
         except asyncio.CancelledError:
-            ledger.update(run_id, "failed", error="execution cancelled", completed=True)
-            raise
+            exec_state = "failed"
+            exec_error = "execution cancelled"
+            was_cancelled = True
         except Exception as exc:
-            ledger.update(
-                run_id,
-                "failed",
-                error=f"unexpected sandbox failure: {exc}",
-                completed=True,
+            exec_state = "failed"
+            exec_error = f"unexpected sandbox failure: {exc}"
+        finally:
+            cleanup_attempted = False
+            cleanup_succeeded = False
+            cleanup_error: str | None = None
+            computer_id = (
+                runner.get_computer_id(sandbox_name)
+                if hasattr(runner, "get_computer_id")
+                else None
             )
-        else:
-            ledger.update(run_id, "succeeded", output=result.output, completed=True)
+
+            try:
+                has_computer = (
+                    runner.get_computer(sandbox_name) is not None
+                    if hasattr(runner, "get_computer")
+                    else hasattr(runner, "delete")
+                )
+                if has_computer and hasattr(runner, "delete"):
+                    cleanup_attempted = True
+                    deleted_ok = await asyncio.shield(
+                        asyncio.to_thread(runner.delete, sandbox_name)
+                    )
+                    cleanup_succeeded = bool(deleted_ok)
+                    if not cleanup_succeeded:
+                        cleanup_error = f"runner.delete({sandbox_name!r}) returned False"
+            except Exception as exc:
+                cleanup_attempted = True
+                cleanup_succeeded = False
+                cleanup_error = str(exc)
+
+            if cleanup_error:
+                logger.error(
+                    "Sandbox cleanup failed for run_id=%s sandbox=%s (computer_id=%s): %s",
+                    run_id,
+                    sandbox_name,
+                    computer_id,
+                    cleanup_error,
+                )
+                if exec_error:
+                    final_error = f"{exec_error}; cleanup failed: {cleanup_error}"
+                else:
+                    final_error = f"sandbox cleanup failed: {cleanup_error}"
+                final_state = "failed" if exec_state == "succeeded" else exec_state
+            else:
+                final_error = exec_error
+                final_state = exec_state
+
+            metadata_updates: dict[str, Any] = {
+                "computer_id": computer_id,
+                "cleanup_attempted": cleanup_attempted,
+                "cleanup_succeeded": cleanup_succeeded if cleanup_attempted else None,
+                "cleanup_error": cleanup_error,
+            }
+
+            try:
+                ledger.update(
+                    run_id,
+                    final_state,
+                    output=exec_output,
+                    error=final_error,
+                    completed=True,
+                    metadata_updates=metadata_updates,
+                )
+            except Exception as ledger_exc:
+                logger.error(
+                    "Failed to persist terminal run state for run_id=%s: %s",
+                    run_id,
+                    ledger_exc,
+                )
+
+        if was_cancelled:
+            raise asyncio.CancelledError

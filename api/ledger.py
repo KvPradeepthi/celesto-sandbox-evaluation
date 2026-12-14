@@ -3,6 +3,8 @@ import logging
 import os
 import re
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -29,13 +31,14 @@ class RunLedger:
     SQLite is only used when DATABASE_URL explicitly specifies SQLite or a local file path.
     """
 
-    def __init__(self, db_url_or_path: str | None = None) -> None:
+    def __init__(self, db_url_or_path: str | None = None, eager_init: bool = True) -> None:
         raw_url = (
             db_url_or_path
             or os.getenv("DATABASE_URL")
             or os.getenv("DATABASE_PATH", "sqlite:///data/runs.db")
         )
         self.raw_url = raw_url
+        self._initialized = False
 
         if raw_url.startswith("postgresql://") or raw_url.startswith("postgres://"):
             self.backend = "postgres"
@@ -50,12 +53,23 @@ class RunLedger:
                 raise RuntimeError(
                     "psycopg is required for PostgreSQL ledger backend. Run `pip install 'psycopg[binary]'`"
                 ) from exc
-            self._init_postgres()
+            if eager_init:
+                self._init_postgres()
         else:
             self.backend = "sqlite"
             clean_path = raw_url.removeprefix("sqlite:///")
             clean_path = clean_path.removeprefix("sqlite://")
             self.path = clean_path
+            if eager_init:
+                self._init_sqlite()
+
+    def ensure_initialized(self) -> None:
+        """Initialize schema and seed row lazily if deferred at import time."""
+        if self._initialized:
+            return
+        if self.backend == "postgres":
+            self._init_postgres()
+        else:
             self._init_sqlite()
 
     def _sanitized_url(self) -> str:
@@ -97,7 +111,6 @@ class RunLedger:
                         CREATE INDEX IF NOT EXISTS idx_runs_idempotency ON runs(idempotency_key);
                         """
                     )
-                    # Insert baseline required seed record
                     cur.execute(
                         """
                         INSERT INTO runs (
@@ -112,6 +125,7 @@ class RunLedger:
                         """
                     )
                 conn.commit()
+            self._initialized = True
             logger.info("Connected to PostgreSQL ledger at %s", self._sanitized_url())
         except Exception as exc:
             raise RuntimeError(
@@ -129,10 +143,23 @@ class RunLedger:
         conn.execute("PRAGMA busy_timeout=5000")
         return conn
 
+    @contextmanager
+    def _sqlite_session(self) -> Iterator[sqlite3.Connection]:
+        """Manage a SQLite connection lifecycle, guaranteeing commit/rollback and deterministic close."""
+        conn = self._connect_sqlite()
+        try:
+            yield conn
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def _init_sqlite(self) -> None:
         """Initialize SQLite schema and insert baseline seed record."""
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect_sqlite() as conn:
+        with self._sqlite_session() as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS runs (
@@ -156,7 +183,6 @@ class RunLedger:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_runs_created_at ON runs(created_at DESC)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_runs_idempotency ON runs(idempotency_key)")
 
-            # Insert baseline required seed record
             now = utc_now()
             conn.execute(
                 """
@@ -172,7 +198,7 @@ class RunLedger:
                 """,
                 (now, now),
             )
-            conn.commit()
+        self._initialized = True
 
     # ==========================================
     # Public Ledger Interface
@@ -182,6 +208,8 @@ class RunLedger:
         """Liveness / readiness check for database connectivity."""
         if self.backend == "postgres":
             try:
+                if not self._initialized:
+                    self._init_postgres()
                 with self._connect_postgres() as conn:
                     with conn.cursor() as cur:
                         cur.execute("SELECT 1")
@@ -190,7 +218,9 @@ class RunLedger:
                 return False
         else:
             try:
-                with self._connect_sqlite() as conn:
+                if not self._initialized:
+                    self._init_sqlite()
+                with self._sqlite_session() as conn:
                     conn.execute("SELECT 1").fetchone()
                 return True
             except sqlite3.Error:
@@ -208,6 +238,7 @@ class RunLedger:
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Create a new run entry in the ledger."""
+        self.ensure_initialized()
         created_at = utc_now()
         meta = metadata or {}
 
@@ -235,7 +266,7 @@ class RunLedger:
                     )
                 conn.commit()
         else:
-            with self._connect_sqlite() as conn:
+            with self._sqlite_session() as conn:
                 conn.execute(
                     """
                     INSERT INTO runs(
@@ -255,19 +286,19 @@ class RunLedger:
                         idempotency_key,
                     ),
                 )
-                conn.commit()
 
         return self.get(run_id)
 
     def get(self, run_id: str) -> dict[str, Any]:
         """Retrieve a run record by run_id."""
+        self.ensure_initialized()
         if self.backend == "postgres":
             with self._connect_postgres() as conn:
                 with conn.cursor() as cur:
                     cur.execute("SELECT * FROM runs WHERE run_id = %s", (run_id,))
                     row = cur.fetchone()
         else:
-            with self._connect_sqlite() as conn:
+            with self._sqlite_session() as conn:
                 row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
 
         if row is None:
@@ -279,6 +310,7 @@ class RunLedger:
         """Lookup an existing run by idempotency key."""
         if not idempotency_key:
             return None
+        self.ensure_initialized()
 
         if self.backend == "postgres":
             with self._connect_postgres() as conn:
@@ -289,7 +321,7 @@ class RunLedger:
                     )
                     row = cur.fetchone()
         else:
-            with self._connect_sqlite() as conn:
+            with self._sqlite_session() as conn:
                 row = conn.execute(
                     "SELECT * FROM runs WHERE idempotency_key = ? ORDER BY created_at DESC LIMIT 1",
                     (idempotency_key,),
@@ -307,8 +339,10 @@ class RunLedger:
         output: str | None = None,
         error: str | None = None,
         completed: bool = False,
+        metadata_updates: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Update run state with lifecycle transition guard."""
+        self.ensure_initialized()
         current = self.get(run_id)
         current_state = current["state"]
 
@@ -328,6 +362,8 @@ class RunLedger:
             )
 
         completed_at = utc_now() if completed else None
+        merged_meta = {**(current.get("metadata") or {}), **(metadata_updates or {})}
+        meta_json = json.dumps(merged_meta)
 
         if self.backend == "postgres":
             with self._connect_postgres() as conn:
@@ -335,28 +371,30 @@ class RunLedger:
                     cur.execute(
                         """
                         UPDATE runs
-                        SET state = %s, output = %s, error = %s, completed_at = COALESCE(%s, completed_at)
+                        SET state = %s, output = %s, error = %s, metadata = %s,
+                            completed_at = COALESCE(%s, completed_at)
                         WHERE run_id = %s
                         """,
-                        (state, output, error, completed_at, run_id),
+                        (state, output, error, meta_json, completed_at, run_id),
                     )
                 conn.commit()
         else:
-            with self._connect_sqlite() as conn:
+            with self._sqlite_session() as conn:
                 conn.execute(
                     """
                     UPDATE runs
-                    SET state = ?, output = ?, error = ?, completed_at = COALESCE(?, completed_at)
+                    SET state = ?, output = ?, error = ?, metadata = ?,
+                        completed_at = COALESCE(?, completed_at)
                     WHERE run_id = ?
                     """,
-                    (state, output, error, completed_at, run_id),
+                    (state, output, error, meta_json, completed_at, run_id),
                 )
-                conn.commit()
 
         return self.get(run_id)
 
     def list(self, limit: int = 50, state: str | None = None) -> list[dict[str, Any]]:
         """List runs newest first with optional state filtering."""
+        self.ensure_initialized()
         if self.backend == "postgres":
             with self._connect_postgres() as conn:
                 with conn.cursor() as cur:
@@ -372,7 +410,7 @@ class RunLedger:
                         )
                     rows = cur.fetchall()
         else:
-            with self._connect_sqlite() as conn:
+            with self._sqlite_session() as conn:
                 if state:
                     rows = conn.execute(
                         "SELECT * FROM runs WHERE state = ? ORDER BY created_at DESC LIMIT ?",
@@ -388,6 +426,7 @@ class RunLedger:
 
     def recover_pending_runs(self) -> int:
         """Mark uncompleted runs from prior crashed server instances as failed."""
+        self.ensure_initialized()
         now = utc_now()
         err_msg = "server process restarted before execution completed"
 
@@ -408,7 +447,7 @@ class RunLedger:
                 conn.commit()
                 return count
         else:
-            with self._connect_sqlite() as conn:
+            with self._sqlite_session() as conn:
                 cursor = conn.execute(
                     """
                     UPDATE runs
@@ -419,7 +458,6 @@ class RunLedger:
                     """,
                     (err_msg, now),
                 )
-                conn.commit()
                 return cursor.rowcount
 
     def _format_row(self, row: Any) -> dict[str, Any]:
