@@ -2,7 +2,7 @@
 
 Required deliverable path: **`demo/walkthrough.mp4`** (`<= 3` minutes).
 
-**Current status**: `MISSING` (`PENDING_GENUINE_RECORDING`) — Do **not** rename the legacy October 24 synthetic file `demo/demo_recording.mp4` as `demo/walkthrough.mp4`.
+**Current status**: Reproducible demo scripts (`demo/demo.ps1`, `demo/run_demo.py`) are ready below; no video binary files are committed to this repository (legacy October 24 synthetic playback files were removed).
 
 ---
 
@@ -24,8 +24,8 @@ Targets `http://localhost:8081` when running (or falls back to isolated SQLite `
 python demo/run_demo.py --url http://localhost:8081
 ```
 
-### Legacy October 24 Assets (Historical Reference Only)
-- `demo/demo_recording.html`, `demo/demo_recording.mp4`, and `scripts/record_demo_video.py` are legacy October 24 synthetic mock recordings of the older `/runs` port-`8000` SQLite prototype. Never submit them as `demo/walkthrough.mp4`.
+### Legacy Recording Helper Note
+- `scripts/record_demo_video.py` is retained only as an unexecuted helper from the older October 24 prototype; the legacy `demo_recording.mp4` and `demo_recording.html` outputs were removed from `demo/` so the repository contains source code, configs, reports, and runnable demo scripts only.
 
 ---
 

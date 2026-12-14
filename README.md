@@ -2,7 +2,7 @@
 
 An auditable control plane for running autonomous AI agent operations inside isolated **Celesto microVM sandboxes**, backed by a durable **PostgreSQL 16** run ledger, pre-execution **SafetyGuard** command interception and auditing, a 10-step autonomous remediation workflow with Step-7 recovery, and containment, concurrency, and reliability evaluation harnesses.
 
-- **`live_demo_url`**: `PENDING_GENUINE_RECORDING_AND_HOSTING` *(No genuine `demo/walkthrough.mp4` has been recorded or hosted yet; legacy `demo/demo_recording.mp4` is an October 24 synthetic mock playback and is not submitted as live video.)*
+- **`live_demo_url`**: `PENDING_GENUINE_RECORDING_AND_HOSTING` *(No video binary is stored in this repository; see [`demo/README.md`](demo/README.md) for the reproducible demo scripts and walkthrough checklist.)*
 
 > [!NOTE]
 > **Evidence & Rubric Transparency**: Results below distinguish strictly between verified live Celesto Cloud runs (`live_celesto_cloud`), offline unit/schema tests (`VERIFIED_OFFLINE`), mock simulations (`mock_simulation`), and unexecuted items (`BLOCKED_PENDING_AUTHORIZATION`).
