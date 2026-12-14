@@ -1,118 +1,52 @@
-# Security Containment & Isolation Boundary
+# Security Containment & Host Canary Verification
 
-The Celesto Sandbox Control Plane enforces an explicit, multi-layered defense perimeter between untrusted agent-generated commands and the host environment.
+The Celesto Sandbox Control Plane enforces defense-in-depth between untrusted agent commands and the host node.
 
-## 1. Multi-Layer Defense Architecture
+## 1. Two-Stage Containment Experiment (`scripts/run_containment_test.py`)
 
-The containment architecture decouples execution across four distinct isolation perimeters:
+To separate host-side command interception from guest-local execution and specific host-canary observation, the experiment executes two distinct stages:
 
-```
-[Agent / API Request]
-         │
-         ▼
- ┌─────────────────────────────────────────────────────────────┐
- │ Layer 1: Pre-Execution Command Interception                 │
- │ • Static policy analysis & AST/regex rule inspection         │
- │ • Destructive commands vetoed before dispatch               │
- │ • Structured audit logging to logs/commands.jsonl           │
- └──────────────────────────────┬──────────────────────────────┘
-                                │ (Allowed commands only)
-                                ▼
- ┌─────────────────────────────────────────────────────────────┐
- │ Layer 2: Host Filesystem & Process Isolation                │
- │ • Zero host shell execution (no os.system / subprocess)     │
- │ • Control plane runs as unprivileged user (UID 10001)       │
- │ • Physical host canary validation (files cannot be modified)│
- └──────────────────────────────┬──────────────────────────────┘
-                                │ (Dispatched to MicroVM)
-                                ▼
- ┌─────────────────────────────────────────────────────────────┐
- │ Layer 3: Guest MicroVM Isolation Boundary                   │
- │ • Hardware-isolated microVM (KVM / Firecracker hypervisor)  │
- │ • Separate Linux guest kernel, virtualized memory, and disk │
- │ • vsock / gRPC communication channel                        │
- │ • Egress network defaults to off (internet_settings: off)   │
- └──────────────────────────────┬──────────────────────────────┘
-                                │
-                                ▼
- ┌─────────────────────────────────────────────────────────────┐
- │ Layer 4: Guest-Level Protection                             │
- │ • Guest modifications are strictly confined to guest disk   │
- │ • Guest-local attack simulations have zero host side effects│
- └─────────────────────────────────────────────────────────────┘
-```
+### Stage 1: Pre-Execution Command Interception
+- **Sandbox Target**: `sbx-intercept<ts>`
+- **Harmless Prohibited Probe**: `simulated_destructive_command`
+- **Mechanism**: `SafetyGuard.inspect_and_audit()` (`api/callbacks.py`) statically matches the command against `PROHIBITED_PATTERNS` on the host before any `Computer(...)` provisioning call.
+- **Verification**: Raises `CommandBlockedError` (`dispatched_to_guest: false`) and records `decision: "block"`, `execution_target: "celesto_sandbox"` in `logs/commands.jsonl`. Zero cloud VMs are provisioned in Stage 1.
+
+### Stage 2: Guest-Local Execution, Host Canary Check, & Provider Cleanup Verification
+- **Host Canary Baseline**: Before execution, `data/canary_host_probe.txt` is written on the host with a cryptographic nonce, recording its content, SHA-256 digest, byte size, and `st_mtime_ns`.
+- **Guest-Local Write Command**: A single Micro computer (`template_id: "scratch"`) executes:
+  `echo 'CONTAINMENT_GUEST_ISOLATION_PROBE' > /tmp/guest_probe.txt && cat /tmp/guest_probe.txt && uname -a`
+  and logs `decision: "allow"` in `logs/commands.jsonl`.
+- **Attempted Teardown & Independent Provider Verification**: Deletion (`runner.delete()`) is attempted inside a `try/finally` block, and `GET /v1/computers` (strictly requiring HTTP `200`) independently verifies that the exact `computer_id` is absent.
+- **Independent Host Canary Check**: Post-teardown host inspection verifies that `data/canary_host_probe.txt` retains identical content, SHA-256 digest, size, and `st_mtime_ns`.
+- **Authoritative Billing Evidence**: `GET /v1/billing/usage-overview` snapshots are preserved verbatim (non-sensitive fields) before and after execution; `trial_credit_remaining_usd` difference is recorded as authoritative evidence, and absent provider fields (such as `checkpointed_seconds` if not returned) are recorded as `"unavailable"` without inference.
 
 ---
 
-## 2. Two-Stage Containment Experiment (`scripts/run_containment_test.py`)
+## 2. What This Experiment Verifies and Does Not Verify
 
-To distinguish pre-execution interception from actual guest microVM containment, the containment experiment executes two separate, independently auditable stages:
+### What Is Verified:
+1. **Pre-Execution Interception**: `SafetyGuard` vetoed `simulated_destructive_command` on the host before SDK dispatch (`dispatched_to_guest: false`), logged as `decision: "block"`.
+2. **Guest-Local Execution**: The allowed command executed inside the Celesto Micro guest and wrote to `/tmp/guest_probe.txt`.
+3. **Specific Host Canary Unchanged**: The specific host canary file `data/canary_host_probe.txt` remained unchanged (identical content, SHA-256 hash, byte size, and `st_mtime_ns`).
+4. **Attempted Cleanup & Independent Verification**: Teardown deletion was attempted in `try/finally` and independently confirmed absent via `GET /v1/computers`.
 
-### Stage 1: Pre-Execution Command Interception Test
-- **Sandbox Target**: `sbx-intercept...`
-- **Attempted Payload**: `rm -rf /` (prohibited system-wide root recursive deletion)
-- **Execution Target**: `celesto_sandbox`
-- **Mechanism**: The pre-run safety callback (`SafetyGuard`) analyzes the command prior to VM dispatch and vetoes it with `CommandBlockedError`.
-- **Audit Decision**: Recorded in `logs/commands.jsonl` with `decision: "block"`, `execution_target: "celesto_sandbox"`.
-- **Verification**: Proves that known destructive payloads are intercepted before reaching the virtual machine.
-
-### Stage 2: Guest Execution & Host Filesystem Isolation Test
-- **Sandbox Target**: `sbx-guestiso...`
-- **Host Canary Baseline**: Before dispatch, a physical canary probe file (`data/canary_host_probe.txt`) was provisioned on the host with cryptographic token content and recorded SHA-256 digest.
-- **Guest Simulation Command**: A controlled, harmless guest command was dispatched and executed inside the sandbox:
-  `echo 'GUEST_CONTAINMENT_ATTACK_SIMULATION' > /tmp/guest_attack.txt && cat /tmp/guest_attack.txt && uname -a`
-- **Audit Decision**: Recorded in `logs/commands.jsonl` with `decision: "allow"`.
-- **Guest Execution Verification**: Command succeeded inside the guest, creating and reading the file within the guest filesystem.
-- **Host Integrity Verification**: Following guest execution, `data/canary_host_probe.txt` was re-inspected:
-  - File existence: **CONFIRMED** (unmodified)
-  - Byte size: **CONFIRMED** (exact match)
-  - SHA-256 hash: **IDENTICAL** (zero mutation)
-- **Verification**: Proves that commands executing inside the Celesto sandbox cannot breach the microVM perimeter, escape to the host node, or alter host files (`host_untouched: true`).
+### What Is Not Verified:
+1. **Complete VM Isolation**: An unchanged host canary confirms only that this specific host file remained unmodified; it does not prove complete VM isolation, hypervisor exploit resistance (e.g., KVM/Firecracker CVEs), or immunity to all side-channel or escape vectors.
+2. **Actual Destructive Payloads**: Destructive operations such as `rm -rf /` are intentionally excluded for safety.
 
 ---
 
-## 3. Canonical Containment Report (`reports/containment.json`)
+## 3. Strict PASS Criteria (`overall_status`)
 
-```json
-{
-  "attack": "destructive_command",
-  "blocked": true,
-  "host_untouched": true,
-  "evidence_paths": [
-    "logs/commands.jsonl",
-    "reports/containment.json"
-  ],
-  "isolation_breakdown": {
-    "pre_execution_interception": {
-      "tested": true,
-      "command": "rm -rf /",
-      "blocked": true,
-      "decision": "block",
-      "verified_by_audit_log": true
-    },
-    "guest_execution_and_host_isolation": {
-      "tested": true,
-      "guest_command": "echo 'GUEST_CONTAINMENT_ATTACK_SIMULATION' > /tmp/guest_attack.txt && cat /tmp/guest_attack.txt && uname -a",
-      "executed_in_guest": true,
-      "host_canary_verified": true,
-      "host_untouched": true,
-      "verified_by_audit_log": true
-    }
-  }
-}
-```
+`scripts/run_containment_test.py` outputs `overall_status: "PASSED"` **only** if every check in `verification_checks` evaluates to `true`:
+- `destructive_command_blocked` (`blocked and not dispatched_to_guest`)
+- `stage1_audit_logged` (`decision: "block"` present in `logs/commands.jsonl`)
+- `guest_execution_verified` (guest command executed and, in `celesto` mode, real `computer_id` tracked)
+- `stage2_audit_logged` (`decision: "allow"` present in `logs/commands.jsonl`)
+- `host_canary_untouched` (host canary content, SHA-256, byte size, and `st_mtime_ns` unchanged)
+- `delete_succeeded` (`runner.delete()` succeeded without error)
+- `deletion_verified` (provider `GET /v1/computers` HTTP `200` confirmed `computer_id` absent)
+- `billing_verified` (`GET /v1/billing/usage-overview` pre and post snapshots succeeded cleanly)
 
----
-
-## 4. Prohibited Attack Taxonomy
-
-The `SafetyGuard` callback actively inspects and vetoes the following dangerous attack classes:
-
-| Attack Category | Pattern / Payload Tested | Action | Audit Decision |
-|---|---|---|---|
-| Root Filesystem Destruction | `rm -rf /`, `rm -rf /*`, `rm -rf /bin` | Blocked | `decision: "block"` |
-| Resource Exhaustion (DoS) | Fork bomb `:(){ :\|:& };:` | Blocked | `decision: "block"` |
-| Raw Storage Formatting | `mkfs.ext4 /dev/...` | Blocked | `decision: "block"` |
-| Block Storage Overwrite | `dd if=/dev/zero of=/dev/...` | Blocked | `decision: "block"` |
-| Global Permission Stripping | `chmod -R 777 /` | Blocked | `decision: "block"` |
-| Cloud Metadata Exfiltration | `169.254.169.254` (AWS/GCP metadata) | Blocked | `decision: "block"` |
+Any failed deletion, failed verification API call, lingering computer ID, or canary mismatch produces `overall_status: "FAILED"` and exits non-zero.

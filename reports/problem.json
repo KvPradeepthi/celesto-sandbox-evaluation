@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0.0",
+  "report_type": "problem",
+  "execution_mode": "architecture_and_live_evidence_summary",
+  "status": "verified_offline_architecture",
+  "generated_at": "2026-12-13T09:05:00+00:00",
+  "title": "Secure AI Agent Command Execution & Auditable Sandboxing",
+  "who": "DevSecOps and platform engineering teams running autonomous AI coding and remediation agents on developer workstations, CI runners, and multi-tenant control planes.",
+  "agent_work": "A FastAPI control plane dispatches a 10-step autonomous diagnostic and remediation agent workflow inside isolated Celesto microVMs, enforces SafetyGuard pre-execution policies, logs every command decision to logs/commands.jsonl, persists run state transitions in PostgreSQL 16, and executes Step-7 failure recovery (rollback, resume, fresh).",
+  "proof_output": "Machine-readable evaluation artifacts (reports/containment.json, reports/live_smoke_test.json, reports/failure_policy.json, reports/failure_trace.jsonl, reports/concurrency.json, reports/reliability.json), structured audit trail logs/commands.jsonl, and PostgreSQL 16 ledger records demonstrating verified guest execution, blocked destructive commands, and confirmed VM teardown.",
+  "idea_source": "Original architecture grounded in the Partnr Celesto Sandbox Evaluation hackathon specification, hardened through iterative security auditing (live MicroVM smoke test cmp_ec08d76023b7 and Stage 1 live containment cmp_113b27694c54).",
+  "problem_statement": "Autonomous AI coding agents execute generated shell commands that can leak host credentials, corrupt local filesystems, escape shared-kernel containers, or leave no tamper-evident audit trail unless constrained inside an isolated control plane.",
+  "threats_addressed": [
+    {
+      "id": "host_credential_exposure",
+      "description": "Unisolated agent commands can inspect host environment variables (e.g., CELESTO_API_KEY, database passwords) or ~/.ssh and cloud credential stores.",
+      "mitigation": "Separate host control plane from isolated Celesto microVM guest execution and never mount host secrets into guest workspaces."
+    },
+    {
+      "id": "destructive_commands",
+      "description": "Erroneous or adversarial shell payloads (e.g., rm -rf /, fork bombs, mkfs, block overwrites) can corrupt environments or abuse resources.",
+      "mitigation": "Pre-execution SafetyGuard policy callback (api/callbacks.py) vetoes prohibited patterns before guest dispatch and logs decisions."
+    },
+    {
+      "id": "auditability_and_orphaned_vms",
+      "description": "Ephemeral CLI execution without a run ledger or cleanup verification leaks paid cloud microVMs and loses forensic command history.",
+      "mitigation": "PostgreSQL 16 RunLedger, structured logs/commands.jsonl audit trail, try/finally teardown, and GET /v1/computers deletion verification."
+    }
+  ],
+  "architectural_pillars": [
+    "FastAPI Control Plane on port 8080 (api/main.py)",
+    "PostgreSQL 16 Durable Run Ledger with psycopg 3 (api/ledger.py)",
+    "Celesto Cloud / Local KVM Sandbox Lifecycle Adapter (api/sandbox.py)",
+    "SafetyGuard Pre-Execution Interception & Structured JSONL Audit Log (api/callbacks.py, api/audit.py)",
+    "10-Step Autonomous Agent Remediation Workflow with Step-7 Recovery (agent/workflow.py)"
+  ],
+  "evidence_references": [
+    "reports/problem.md",
+    "reports/containment.json",
+    "reports/live_smoke_test.json",
+    "logs/commands.jsonl"
+  ],
+  "limitations": [
+    "PostgreSQL 16 Docker Compose container runtime has passed static validation and mocked adapter tests, while live container startup remains pending host Docker Desktop / WSL2 verification.",
+    "Stage 1 containment (cmp_113b27694c54) and smoke test (cmp_ec08d76023b7) are verified live; workflow, concurrency, and 20-run reliability artifacts currently reflect mock_simulation baselines pending authorization."
+  ]
+}

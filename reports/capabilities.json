@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0.0",
+  "report_type": "capabilities",
+  "execution_mode": "hybrid_live_and_offline",
+  "status": "partially_verified_live",
+  "generated_at": "2026-12-13T09:05:00+00:00",
+  "capabilities": [
+    {
+      "id": "safety_hooks",
+      "why": "Pre-execution SafetyGuard callback in api/callbacks.py intercepts prohibited destructive patterns (such as simulated_destructive_command) before guest VM dispatch and logs every allow/block decision to logs/commands.jsonl.",
+      "evidence_path": "reports/containment.json"
+    },
+    {
+      "id": "network_policy",
+      "why": "CelestoRunner in api/sandbox.py maps requested network modes (disabled or restricted) to provider internet_settings for Firecracker/QEMU and Celesto Cloud sandboxes so agent workloads run without unrestricted outbound egress.",
+      "evidence_path": "api/sandbox.py"
+    },
+    {
+      "id": "persistence",
+      "why": "CelestoRunner.verify_persistence supports checkpointing and stop/resume workspace continuity across sandbox restarts, verified offline via mocked SDK unit tests while live cloud stop/resume remains unexecuted.",
+      "evidence_path": "tests/test_capabilities.py"
+    }
+  ],
+  "service": {
+    "framework": "FastAPI",
+    "port": 8080,
+    "ledger_backend": "PostgreSQL 16 (psycopg 3); SQLite isolated to offline tests"
+  },
+  "endpoints": [
+    {"method": "GET", "path": "/health", "status_codes": [200, 503], "verification": "verified_offline"},
+    {"method": "GET", "path": "/ready", "status_codes": [200, 503], "verification": "verified_offline"},
+    {"method": "GET", "path": "/api/runs", "status_codes": [200], "verification": "verified_offline"},
+    {"method": "POST", "path": "/api/runs", "status_codes": [201, 400], "verification": "verified_offline"},
+    {"method": "GET", "path": "/api/runs/{run_id}", "status_codes": [200, 404], "verification": "verified_offline"},
+    {"method": "GET/POST", "path": "/runs", "status_codes": [200, 202], "verification": "legacy_backwards_compat"}
+  ],
+  "input_validation": {
+    "execution_target": "celesto_sandbox",
+    "sandbox_name_regex": "^sbx-[a-z0-9]{8,}$",
+    "timeout_seconds_range": [1, 300],
+    "network_modes": ["disabled", "restricted"],
+    "idempotency_key_supported": true,
+    "validation_error_http_status": 400
+  },
+  "sandbox_modes": {
+    "mock_simulation": {
+      "runner": "MockCelestoRunner",
+      "host_shell_execution": false,
+      "verification": "verified_offline"
+    },
+    "live_celesto_cloud": {
+      "runner": "CelestoRunner",
+      "provider": "cloud",
+      "template_id": "scratch",
+      "instance_tier": "Micro (1 vCPU, 512MB RAM, 7GB disk)",
+      "verification": "verified_live",
+      "live_evidence_ids": ["cmp_ec08d76023b7", "cmp_113b27694c54"]
+    },
+    "local_kvm_microvm": {
+      "runner": "CelestoRunner",
+      "backends": ["firecracker", "qemu"],
+      "host_requirement": "Linux with /dev/kvm",
+      "windows_behavior": "Explicit SandboxError without silent mock fallback"
+    }
+  },
+  "safety_and_auditing": {
+    "guard": "SafetyGuard (api/callbacks.py)",
+    "audit_log_path": "logs/commands.jsonl",
+    "audit_schema": ["ts", "sandbox_name", "command", "decision", "execution_target"],
+    "verification": "verified_live"
+  },
+  "evidence_references": [
+    "reports/capabilities.md",
+    "reports/live_smoke_test.json",
+    "reports/containment.json",
+    "logs/commands.jsonl",
+    "api/main.py",
+    "api/sandbox.py",
+    "api/callbacks.py"
+  ],
+  "limitations": [
+    "Control plane HTTP routes (/health, /ready, /api/runs) are verified offline via FastAPI TestClient/httpx and mocked psycopg; live Docker Compose + PostgreSQL 16 runtime check remains unexecuted.",
+    "Persistent stop/resume capability (CelestoRunner.verify_persistence) is implemented and verified offline with a mocked SDK, not yet executed against live Celesto Cloud."
+  ]
+}

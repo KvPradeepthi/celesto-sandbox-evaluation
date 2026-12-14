@@ -1,4 +1,6 @@
 {
+  "evaluation_mode": "mock_simulation",
+  "disclaimer": "HISTORICAL MOCK SIMULATION (Oct 24 baseline): Generated via MockCelestoRunner against legacy /runs route. Does not represent live Celesto Cloud measurements.",
   "attempted": 20,
   "accepted": 18,
   "succeeded": 12,

@@ -1,148 +1,222 @@
-# Celesto Sandbox Control Plane & Reliability Evaluation
+# Celesto Sandbox Control Plane & Evaluation Suite
 
-An auditable, high-performance control plane for executing untrusted AI agent commands inside isolated sandboxes while maintaining an immutable, durable run ledger.
+An auditable control plane for running autonomous AI agent operations inside isolated **Celesto microVM sandboxes**, backed by a durable **PostgreSQL 16** run ledger, pre-execution **SafetyGuard** command interception and auditing, a 10-step autonomous remediation workflow with Step-7 recovery, and containment, concurrency, and reliability evaluation harnesses.
 
-Designed to start with `docker compose up --build` with zero secrets required.
+- **`live_demo_url`**: `PENDING_GENUINE_RECORDING_AND_HOSTING` *(No genuine `demo/walkthrough.mp4` has been recorded or hosted yet; legacy `demo/demo_recording.mp4` is an October 24 synthetic mock playback and is not submitted as live video.)*
 
----
+> [!NOTE]
+> **Evidence & Rubric Transparency**: Results below distinguish strictly between verified live Celesto Cloud runs (`live_celesto_cloud`), offline unit/schema tests (`VERIFIED_OFFLINE`), mock simulations (`mock_simulation`), and unexecuted items (`BLOCKED_PENDING_AUTHORIZATION`).
+>
+> **AI Coding Assistant Disclosure**: This repository was developed with **Antigravity** (AI coding assistant) for architecture refinement, FastAPI/PostgreSQL control-plane wiring, test authoring, and static security auditing; all claims and test results were independently verified locally and against preserved live Celesto evidence.
 
-## 1. Problem Statement
-
-Autonomous AI agents (coding assistants, terminal agents, browser harnesses) frequently generate and execute arbitrary shell commands to install dependencies, run tests, and manipulate files. Running untrusted code directly on host systems introduces severe security hazards:
-- **Host Compromise**: Accidental or malicious exfiltration of host credentials (`~/.aws`, `~/.ssh`, environment variables).
-- **Destructive Failures**: Unconstrained commands (fork bombs, disk exhaustion, recursive deletions) impacting shared infrastructure.
-- **Auditability Gaps**: Ephemeral script execution lacking durable tracing, structured exit code tracking, or timeout enforcement.
-
-This control plane decouples command dispatching from execution by placing all runs behind an immutable run ledger and Celesto hardware-virtualized microVM sandboxes.
-
-Detailed analysis: [reports/problem.md](reports/problem.md).
-
----
-
-## 2. Celesto Sandboxing & Usage
-
-All execution is managed through the `SandboxRunner` adapter boundary (`api/sandbox.py`). Tool execution never invokes host shells or unrestricted subprocesses.
-
-### Supported Sandbox Modes:
-1. **Mock Backend (`SANDBOX_MODE=mock`) [Default]**:
-   - In-memory deterministic execution engine for automated testing and CI.
-   - Evaluates commands safely without host execution.
-   - Simulates exit codes, standard outputs, and timeouts deterministically.
-2. **Celesto MicroVM (`SANDBOX_MODE=celesto`, `CELESTO_BACKEND=firecracker` | `qemu`)**:
-   - Boots isolated hardware-virtualized guest microVMs using the official `celesto` Python SDK.
-   - Operates over vsock control channels with network egress completely disabled (`internet_settings={"mode": "off"}`).
-3. **Celesto Cloud Sandbox (`SANDBOX_MODE=celesto`, `CELESTO_BACKEND=cloud`)**:
-   - Creates on-demand disposable cloud computers using `CELESTO_API_KEY`.
+### Quick Navigation (Hackathon Specification Sections)
+- **Problem statement** — [Section 1](#1-problem-statement--why-isolated-agent-execution-matters) ([`reports/problem.json`](reports/problem.json))
+- **How I used Celesto** — [Section 3](#3-celesto-integration--sandbox-lifecycle) ([`reports/capabilities.json`](reports/capabilities.json), [`api/sandbox.py`](api/sandbox.py))
+- **Eval report** — [Section 7](#7-evaluation-results--evidence-classification) ([`reports/reliability.json`](reports/reliability.json), [`reports/postmortem.md`](reports/postmortem.md), [`reports/concurrency.json`](reports/concurrency.json))
+- **Containment test** — [Section 6](#6-containment-concurrency--reliability-methodologies) ([`reports/containment.json`](reports/containment.json), [`logs/commands.jsonl`](logs/commands.jsonl))
+- **State and failure design** — [Section 5](#5-autonomous-10-step-workflow--step-7-recovery) ([`reports/lifecycle.json`](reports/lifecycle.json), [`reports/failure_policy.json`](reports/failure_policy.json), [`reports/failure_trace.jsonl`](reports/failure_trace.jsonl))
+- **Setup** — [Section 9](#9-installation-configuration--docker-compose-setup) & [Section 10](#10-testing-reproducibility--demo-instructions) ([`docker-compose.yml`](docker-compose.yml), [`.env.example`](.env.example))
 
 ---
 
-## 3. Reliability Evaluation & Measured Numbers
+## 1. Problem Statement & Why Isolated Agent Execution Matters
 
-The repository includes a reproducible, automated 20-run evaluation script (`scripts/run_evaluation.py`) testing concurrent submission, success, deterministic failure, timeouts, and validation:
+Autonomous coding agents generate and execute shell commands that inspect filesystems, install packages, run test suites, and patch source code. Running agent-generated commands directly on a host workstation or shared-kernel container introduces four acute operational risks ([`reports/problem.json`](reports/problem.json), [`reports/problem.md`](reports/problem.md)):
 
-| Metric | Measured Evaluation Result |
-|---|---:|
-| **Total Attempted** | **20** |
-| **Accepted for Execution** | **18** |
-| **Succeeded** | **12** |
-| **Sandbox Command Failures** | **4** |
-| **Timed Out** | **2** |
-| **Rejected at API Boundary** | **2** |
-| **Unexpected Errors** | **0** |
-| **Submission Latency (p50)** | **13.68 ms** |
-| **Submission Latency (p95)** | **20.02 ms** |
-| **Maximum Submission Latency** | **20.12 ms** |
-
-Raw evaluation measurements are recorded in [reports/reliability-results.json](reports/reliability-results.json).  
-Detailed report: [reports/reliability-eval.md](reports/reliability-eval.md).
+1. **Credential & Secret Exposure**: Unconstrained commands can inspect host environment variables (`CELESTO_API_KEY`, database credentials) or `~/.ssh` and cloud configuration directories.
+2. **Destructive Operations**: Hallucinated or adversarial commands (`rm -rf /`, fork bombs, raw storage overwrites) can corrupt the host node.
+3. **Shared-Kernel Breakout Surface**: Standard containers share the host Linux kernel; microVMs isolate guest OS memory and storage at the hypervisor boundary.
+4. **Lack of Forensics & Cleanup Leaks**: Ephemeral agent scripts without a persistent ledger or verified teardown can leak running cloud VMs and leave no auditable trail of attempted vs. blocked commands.
 
 ---
 
-## 4. Security Containment & Failure Policy
+## 2. Proposed Solution & System Architecture
 
-- **Containment Boundary**: No agent commands ever execute via `os.system` or host shells. Egress networking defaults to `disabled`. The API container runs as non-root `appuser` (UID 10001). See [reports/containment.md](reports/containment.md).
-- **Failure Policy**: Strict, fail-explicit design. Failures are never silently swallowed or disguised as successes. Non-zero exit codes transition to `failed` with captured error output; timeouts transition to `timed_out`. Internal host exceptions are sanitized. See [reports/failure-policy.md](reports/failure-policy.md).
-- **Concurrency & Ledger Durability**: SQLite is configured with Write-Ahead Logging (`PRAGMA journal_mode=WAL`) and a 5,000ms busy timeout to prevent database locks under load. Active sandboxes are throttled via an asynchronous semaphore (`MAX_CONCURRENT_RUNS`). See [reports/concurrency.md](reports/concurrency.md).
+The repository implements an auditable **FastAPI Control Plane** (`port 8080`) mediating every sandboxed execution request:
+
+```text
+  Client / Agent
+        │  POST /api/runs  (execution_target == "celesto_sandbox")
+        ▼
+  FastAPI Control Plane (api/main.py :8080)
+        ├──► PostgreSQL 16 RunLedger (api/ledger.py, psycopg 3)
+        ├──► Async Semaphore & Task Tracking (MAX_CONCURRENT_RUNS)
+        └──► SandboxRunner Adapter (api/sandbox.py)
+                  ├──► SafetyGuard Pre-Execution Hook (api/callbacks.py)
+                  │         └──► logs/commands.jsonl (decision: allow | block)
+                  └──► CelestoRunner (cloud microVM / local KVM) OR MockCelestoRunner
+                            └──► try/finally delete() + GET /v1/computers check
+```
 
 ---
 
-## 5. Setup & Quick Start
+## 3. Celesto Integration & Sandbox Lifecycle
 
-### Option A: Run via Docker Compose (Recommended)
+[`CelestoRunner`](api/sandbox.py) abstracts live Celesto execution (`SANDBOX_MODE=celesto`) cleanly away from deterministic local testing (`SANDBOX_MODE=mock`):
 
+- **Explicit Execution Mode Separation**: Evaluation outputs and traces stamp explicit modes (`live_celesto_cloud` vs. `mock_simulation`) so mock metrics cannot be mistaken for live cloud data.
+- **Pre-Start Handle Tracking**: `_active_computers[sandbox_name]` is registered *before* `computer.start()`, enabling automatic partial-provision teardown if startup fails while preserving the original exception.
+- **Explicit Deletion & Independent Provider Verification**: `delete()` returns `True` only after provider deletion succeeds, `False` when no handle exists, and raises `SandboxError` on failure. Live evaluation scripts independently query `GET /v1/computers` (`api/provider_helpers.py`, requiring HTTP `200`) to confirm the tracked `computer_id` is absent.
+- **Ledger Lifecycle State Machine ([`reports/lifecycle.json`](reports/lifecycle.json))**:
+  `created` → `ready` → `running` → terminal (`succeeded` | `failed` | `timed_out`) → `deleted`, with startup recovery (`recover_pending_runs()`) and graceful task cancellation on shutdown.
+
+---
+
+## 4. FastAPI Control Plane, API Endpoints & PostgreSQL Run Ledger
+
+### Required API Endpoints ([`api/main.py`](api/main.py), [`reports/capabilities.json`](reports/capabilities.json))
+
+| Method | Path | Responses | Behavior |
+|---|---|---|---|
+| `GET` | `/health` | `200`, `503` | Returns `{"status": "ok"}` when ledger passes readiness probe |
+| `GET` | `/ready` | `200`, `503` | Checks database connectivity (`ledger.ready()`) |
+| `GET` | `/api/runs` | `200` | Lists ledger runs (`limit`, `state`); initialized with `run-seeddemo1` (`sbx-seeddemo1`) |
+| `POST` | `/api/runs` | `201`, `400` | Validates `execution_target == "celesto_sandbox"` & `sandbox_name` (`^sbx-[a-z0-9]{8,}$`); supports `idempotency_key` |
+| `GET` | `/api/runs/{run_id}` | `200`, `404` | Returns run record, captured output/error, timestamps, and `metadata.cleanup_*` |
+
+*(Legacy `/runs` routes remain mounted for backwards compatibility with earlier scripts.)*
+
+### PostgreSQL 16 Ledger ([`api/ledger.py`](api/ledger.py), [`seeds/01_runs.sql`](seeds/01_runs.sql))
+
+- Production storage targets **PostgreSQL 16** via `psycopg` 3 parameterized queries and `DATABASE_URL`.
+- SQLite (`sqlite:///...`) is isolated to offline tests and local standalone fallback, using `_sqlite_session()` for deterministic connection closing.
+- **Verification note**: PostgreSQL 16 container `celesto-ledger` (`5434:5432`) and `celesto-api` (`8081:8080`, internal `DATABASE_URL=postgresql://ledger:ledger@ledger:5432/ledger`) have been verified running locally (`SANDBOX_MODE=mock`), including `/health`, `/ready`, `/api/runs`, and persistence across `docker compose restart api`.
+
+---
+
+## 5. Autonomous 10-Step Workflow & Step-7 Recovery
+
+[`AutonomousRemediationAgent`](agent/workflow.py) runs a deterministic, auditable 10-step vulnerability scan and remediation loop inside the sandbox:
+
+1. `INITIALIZE_WORKSPACE` → 2. `DEPLOY_CANARY_ARTIFACT` → 3. `INSPECT_ENVIRONMENT` → 4. `VULNERABILITY_SCAN` → 5. `EVALUATE_FINDINGS` → 6. `CREATE_CHECKPOINT` → 7. `APPLY_REMEDIATION` → 8. `VERIFY_INTEGRITY` → 9. `GENERATE_AUDIT_REPORT` → 10. `FINALIZE_AND_EXPORT`
+
+- **Traceability**: Every step logs `run_id`, `step`, `name`, `execution_mode`, `sandbox_id`/`computer_id` (when tracked), `started_at`, `completed_at`, `ts`, `status`, `input_summary`, `output_summary`, and `error` to `reports/failure_trace.jsonl`. Step-9 JSON writes use base64 encoding (`_b64_write_cmd`) to eliminate shell-quoting bugs.
+- **Step-7 Recovery Policies** (bounded by `max_recovery_attempts = 1`):
+  - `rollback`: Restores Step-6 backup `/workspace/backup/pre_remediation_v1` and applies a verified fallback patch in the same sandbox.
+  - `resume`: Retries remediation in-place without discarding workspace context.
+  - `fresh`: Explicitly deletes the failed sandbox, creates a replacement sandbox (`^sbx-[a-z0-9]{8,}$`), initializes the workspace, and completes remediation.
+- **Failure & Cleanup Policy**: Failed recoveries persist terminal `failed` ledger state; cleanup errors during workflow failure append to ledger `error` rather than silently disappearing.
+
+---
+
+## 6. Containment, Concurrency & Reliability Methodologies
+
+### Containment Design ([`scripts/run_containment_test.py`](scripts/run_containment_test.py))
+
+Separates four verification layers before reporting `overall_status: "PASSED"`:
+1. **Pre-Execution Policy Interception**: `SafetyGuard` inspects commands against `PROHIBITED_PATTERNS` (`api/callbacks.py`) and vetoes `simulated_destructive_command` before VM dispatch (`dispatched_to_guest: false`), logging `decision: "block"` to `logs/commands.jsonl`.
+2. **Harmless Guest-Local Execution**: Provisions one Micro computer (`template_id="scratch"`), executes a harmless `/tmp/guest_probe.txt` write + `uname -a`, and logs `decision: "allow"`.
+3. **Host Canary Integrity**: Establishes `data/canary_host_probe.txt` pre-run and verifies identical content, SHA-256 hash, byte size, and `mtime_ns` after teardown.
+4. **Cleanup & Billing Reconciliation**: Attempts deletion in `try/finally`, independently confirms `computer_id` absence via `GET /v1/computers`, and records exact `Decimal` deltas from `GET /v1/billing/usage-overview`.
+
+### Five-Way Concurrency Methodology ([`scripts/run_concurrency_test.py`](scripts/run_concurrency_test.py))
+
+- Schedules bounded concurrent workers (`requested_concurrency = 5`) via `asyncio.gather()`, capturing per-worker `start_time`, `end_time`, `duration_s`, `success`, `cleanup_status`, `delete_succeeded`, `deletion_verified`, aggregate duration metrics, and live provider billing delta checks.
+- Worker failures are isolated per task; any failed run, failed cleanup, or unverified deletion yields `overall_status: "FAILED"`.
+
+### Twenty-Run Reliability Methodology ([`scripts/run_reliability_eval.py`](scripts/run_reliability_eval.py))
+
+- Executes `20` sequential fresh sandboxes (`fresh: true`, unique `sbx-rel*` names) to measure `success_rate`, `failed_count`, `timeout_count`, `boot_to_ready_s`, `wall_clock_s`, `execution_duration_s`, nearest-rank `P50` / `P90` / `P95` / `P99` latencies, `failure_categories`, `cleanup_success_rate`, authoritative provider credit deltas, and generates `reports/postmortem.md`.
+
+---
+
+## 7. Evaluation Results & Evidence Classification
+
+- **Locally verified**: Docker Desktop Compose stack (`celesto-api` healthy on `8081:8080`, `celesto-ledger` PostgreSQL 16 healthy on `5434:5432` and `ledger:5432` internally), `/health`, `/ready`, `/api/runs`, persistence across `docker compose restart api`, and `75` offline regression/report tests (`pytest -v -m "not integration"`).
+- **Historical live evidence**: Preserved real Celesto Cloud single smoke test (`cmp_ec08d76023b7` in [`reports/live_smoke_test.json`](reports/live_smoke_test.json)) and Stage 1 live containment (`cmp_113b27694c54` in [`reports/containment.json`](reports/containment.json) + [`logs/commands.jsonl`](logs/commands.jsonl)).
+- **Mock-only**: 10-step agent workflow & Step-7 recovery (`rollback`/`resume`/`fresh`), 5-sandbox concurrency (`5/5` `mock_simulation`), and 20-run fresh reliability (`20/20` `mock_simulation`, `P50=0.0077s`, `P90=0.0103s`, `P95=0.011s`, `P99=0.013s`).
+- **Outstanding**: Genuine `demo/walkthrough.mp4`, hosted `live_demo_url`, and authorized live Celesto Stages 2–4.
+
+| Component / Evaluation | Classification | Verified Evidence / Current Status |
+|---|---|---|
+| **Single Live Smoke Test** ([`reports/live_smoke_test.json`](reports/live_smoke_test.json)) | `VERIFIED_LIVE` | Computer `cmp_ec08d76023b7` (`scratch`), `boot_to_ready_s: 7.3914s`, `wall_clock_s: 11.5829s`, `uname -a` & `/etc/os-release` exit `0`, `deletion_verified: true`, provider deduction `$0.000020833... USD` |
+| **Stage 1 Live Containment** ([`reports/containment.json`](reports/containment.json)) | `VERIFIED_LIVE` | Computer `cmp_113b27694c54` (`scratch`), `wall_clock_s: 14.8953s`, `simulated_destructive_command` vetoed pre-dispatch (`sbx-intercept151275`), guest write succeeded (`sbx-guestiso151275`), host canary SHA-256 unchanged, `deletion_verified_via_provider_api: true`, exact provider deduction `$0.000008333... USD`, `8/8` checks `PASSED` |
+| **Command Audit Log** ([`logs/commands.jsonl`](logs/commands.jsonl)) | `VERIFIED_LIVE` | `2,012` valid JSONL entries (`0` schema errors), including Stage 1 live `block` & `allow` entries |
+| **Docker Compose + PostgreSQL 16 Runtime** | `VERIFIED_LIVE` *(Local Stack, `SANDBOX_MODE=mock`)* | `celesto-ledger` (`5434:5432`, `healthy`) and `celesto-api` (`8081:8080`, `healthy`) verified locally: `/health`, `/ready`, `/api/runs`, `demo/run_demo.py`, `demo/demo.ps1`, and PostgreSQL persistence across `docker compose restart api` |
+| **Control Plane Offline Suite & Schemas** | `VERIFIED_OFFLINE` | `75 passed, 4 deselected` offline `pytest` tests + `compileall` + `docker compose config -q` |
+| **10-Step Workflow & Step-7 Recovery** ([`reports/failure_policy.json`](reports/failure_policy.json)) | `MOCK_ONLY` | Executed offline for clean 10-step + `rollback`/`resume`/`fresh` (`mock_simulation` trace updated with `execution_mode`); live run pending (`BLOCKED_PENDING_AUTHORIZATION`) |
+| **5-Sandbox Concurrency** ([`reports/concurrency.json`](reports/concurrency.json)) | `MOCK_ONLY` | Verified `5/5` in `mock_simulation` (`cleanup_success_rate: 1.0`) + worker failure isolation tests; live 5-VM run pending (`BLOCKED_PENDING_AUTHORIZATION`) |
+| **20-Run Fresh Reliability & Postmortem** ([`reports/reliability.json`](reports/reliability.json)) | `MOCK_ONLY` | Verified `20/20` in `mock_simulation` (`P50=0.0077s`, `P90=0.0103s`, `P95=0.011s`, `P99=0.013s`, `cleanup_success_rate: 1.0`); live 20-VM run pending (`BLOCKED_PENDING_AUTHORIZATION`) |
+| **Genuine Walkthrough Video (`demo/walkthrough.mp4`)** | `MISSING` | Timestamped 0:00–2:50 manual Windows recording guide ready in [`demo/README.md`](demo/README.md); MP4 not yet recorded; `live_demo_url` remains `PENDING_GENUINE_RECORDING_AND_HOSTING` |
+
+---
+
+## 8. Security Considerations & Limitations
+
+- **What Stage 1 Canary Proves vs. Does Not Prove**: An unchanged host canary (`data/canary_host_probe.txt`) confirms only that the monitored host file stayed unmodified during guest execution; it does **not** prove full hypervisor CVE immunity or exhaustively test all escape vectors. `rm -rf /` is intentionally tested via the harmless policy marker `simulated_destructive_command` (`dispatched_to_guest: false`).
+- **Billing & Spending Controls**: Live evaluation scripts require `--confirm-live` (and `ALLOW_PAID_RUNS=1` / `confirm_live` for 20-run reliability) plus strict `trial_credit_remaining_usd > 0` preflight checks. Missing billing fields fail explicitly and are recorded as `"unavailable"` rather than inferred. Do not assume Auto top-up `Off` creates a hard provider cap across all billing modes.
+- **Credential Hygiene**: Keep `CELESTO_API_KEY` solely in local environment variables (`.env` is gitignored); never commit or log keys. Revoke and rotate any tokens pasted during terminal/chat troubleshooting.
+
+---
+
+## 9. Installation, Configuration & Docker Compose Setup
+
+### Prerequisites
+- Python `3.12+` (`pip install -r requirements.txt`)
+- Docker Desktop + Docker Compose v2 (for PostgreSQL 16 + API container stack)
+
+### Environment Configuration
+Copy [`.env.example`](.env.example) to `.env` (leave secrets out of Git):
 ```powershell
 Copy-Item .env.example .env
+```
+Key variables: `CELESTO_PROVIDER=cloud`, `CELESTO_BASE_URL=https://api.celesto.ai`, `CELESTO_TEMPLATE_ID=scratch`, `SANDBOX_MODE=mock` (default offline mode), `DATABASE_URL=postgresql://ledger:ledger@ledger:5432/ledger`, `API_PORT=8080` (override to e.g. `8081` in `.env` if host `8080` is occupied), `POSTGRES_PORT=5432` (override to e.g. `5434` in `.env` if host `5432` is occupied), `MAX_CONCURRENT_RUNS=4`, `RUN_TIMEOUT_SECONDS=30`.
+
+### Option A: Docker Compose Control Plane (PostgreSQL 16 + API on Port 8080 by Default)
+```powershell
 docker compose up --build
 ```
+- `ledger`: `postgres:16-alpine` on host port `${POSTGRES_PORT:-5432}` → container port `5432`, auto-seeded with `sbx-seeddemo1` via [`seeds/01_runs.sql`](seeds/01_runs.sql).
+- `api`: FastAPI service on host port `${API_PORT:-8080}` → container port `8080` with `http://localhost:8080/health` healthcheck. *(On this Windows host, local `.env` overrides `API_PORT=8081` and `POSTGRES_PORT=5434` to avoid existing host port allocations.)*
 
-The container starts with non-root privileges and health checks verifying `GET /health` on port 8000.
-
-### Option B: Local Python Development
-
+### Option B: Local Uvicorn Development (Mock Mode)
 ```powershell
-# Run the FastAPI control plane directly
-python -m uvicorn api.main:app --host 0.0.0.0 --port 8000
-```
-
-### Submit & Inspect Runs
-
-```powershell
-# 1. Health & readiness check
-Invoke-RestMethod http://localhost:8000/health
-Invoke-RestMethod http://localhost:8000/ready
-
-# 2. Submit a sandboxed run (returns HTTP 202 Accepted)
-$run = Invoke-RestMethod -Method Post http://localhost:8000/runs `
-  -ContentType "application/json" -Body '{"command":"echo hello"}'
-
-# 3. Poll run outcome
-Invoke-RestMethod "http://localhost:8000/runs/$($run.run_id)"
-
-# 4. Inspect complete run ledger
-Invoke-RestMethod http://localhost:8000/runs?limit=10
+$env:SANDBOX_MODE = "mock"
+python -m uvicorn api.main:app --host 0.0.0.0 --port 8080
 ```
 
 ---
 
-## 6. Verification & Automated Testing
+## 10. Testing, Reproducibility & Demo Instructions
 
-Run the automated test suite (11 unit and integration tests):
+### Offline Verification Suite (Zero Cloud Calls, `tmp_path` Isolated)
 ```powershell
-python -m pytest -v
+python -m compileall -q api agent scripts tests demo
+python -m pytest -v -m "not integration"
+docker compose config -q
+git diff --check
 ```
 
-Execute the 20-run reliability evaluation:
-```powershell
-python scripts/run_evaluation.py
-```
+### Demo Walkthrough
+- Automated Python API demo (live HTTP or standalone `TestClient`; auto-reads `.env` `API_PORT` or defaults to `8080`): `python demo/run_demo.py`
+- PowerShell end-to-end walkthrough (auto-reads `.env` `API_PORT` or accepts `-BaseUrl`): `.\demo\demo.ps1`
+- Complete recording checklist for producing `demo/walkthrough.mp4` (`<= 3` minutes): see [`demo/README.md`](demo/README.md).
 
-Load idempotent seed runs into the ledger:
+### Authorized Live Celesto Evaluation Commands (Do Not Run Without Approval)
+When `CELESTO_API_KEY` is configured and live spending is explicitly approved:
 ```powershell
-python scripts/load_seeds.py
+$env:CELESTO_PROVIDER = "cloud"
+$env:CELESTO_TEMPLATE_ID = "scratch"
+# Stage 2: Step-7 Recovery (1 VM for rollback/resume, 2 sequential for fresh)
+python scripts/run_failure_policy.py --mode celesto --policy rollback --confirm-live
+# Stage 3: Five-way Concurrency (5 VMs)
+python scripts/run_concurrency_test.py --mode celesto --concurrency 5 --confirm-live
+# Stage 4: Twenty-Run Fresh Reliability (20 sequential VMs)
+python scripts/run_reliability_eval.py --mode celesto --run-count 20 --confirm-live
 ```
 
 ---
 
-## 7. Demo Walkthrough & Assets
+## 11. Reports Index
 
-An end-to-end demo script is provided in `demo/`:
-- `demo/demo.ps1`: Interactive PowerShell demo script verifying health, run submission, execution, failure, and ledger querying.
-- `demo/run_demo.py`: Python CLI demo runner testing the complete workflow and printing formatted results.
-- `demo/demo_recording.html`: Visual standalone HTML5 replay of the control plane execution trace and API transactions.
-- `demo/demo_recording.mp4`: Pre-rendered 58s 720p H.264 video recording of the complete terminal verification session.
-
-See [demo/README.md](demo/README.md) for full instructions.
-
----
-
-## 8. Reports & Submission Artifacts Index
-
-- [reports/problem.md](reports/problem.md) — Security analysis of agent execution & control plane architecture
-- [reports/capabilities.md](reports/capabilities.md) — Full API specification, endpoints, parameters, and backends
-- [reports/lifecycle.md](reports/lifecycle.md) — State machine transitions, invariants, and crash recovery
-- [reports/reliability-eval.md](reports/reliability-eval.md) — 20-run evaluation breakdown and latency metrics
-- [reports/reliability-results.json](reports/reliability-results.json) — Raw machine-readable benchmark outputs
-- [reports/containment.md](reports/containment.md) — Security containment, isolation boundary, and network policy
-- [reports/failure-policy.md](reports/failure-policy.md) — Fail-explicit principles, error sanitization, and status mapping
-- [reports/concurrency.md](reports/concurrency.md) — Semaphore capacity governance and SQLite WAL concurrency
-- [seeds/runs.json](seeds/runs.json) — Sample seed runs for ledger initialization
+- [`reports/problem.json`](reports/problem.json) & [`reports/problem.md`](reports/problem.md) — Security problem statement & architecture
+- [`reports/capabilities.json`](reports/capabilities.json) & [`reports/capabilities.md`](reports/capabilities.md) — API endpoints, validation rules & sandbox modes
+- [`reports/lifecycle.json`](reports/lifecycle.json) & [`reports/lifecycle.md`](reports/lifecycle.md) — Lifecycle state machine, cleanup & crash recovery
+- [`reports/containment.json`](reports/containment.json) & [`reports/containment.md`](reports/containment.md) — **VERIFIED LIVE** Stage 1 containment evidence (`cmp_113b27694c54`)
+- [`reports/live_smoke_test.json`](reports/live_smoke_test.json) — **VERIFIED LIVE** baseline smoke test (`cmp_ec08d76023b7`)
+- [`reports/failure_policy.json`](reports/failure_policy.json), [`reports/failure_trace.jsonl`](reports/failure_trace.jsonl) & [`reports/failure-policy.md`](reports/failure-policy.md) — **MOCK_ONLY** Step-7 recovery evidence
+- [`reports/concurrency.json`](reports/concurrency.json) & [`reports/concurrency.md`](reports/concurrency.md) — **MOCK_ONLY** 5-sandbox concurrency baseline
+- [`reports/reliability.json`](reports/reliability.json) & [`reports/postmortem.md`](reports/postmortem.md) — **MOCK_ONLY** 20-run fresh reliability baseline & postmortem
+- [`logs/commands.jsonl`](logs/commands.jsonl) — Structured command audit log (`2,012` entries)
+- [`reports/remediation_audit.md`](reports/remediation_audit.md) — P0/P1 remediation engineering audit
+- [`reports/final_submission_audit.md`](reports/final_submission_audit.md) — Final hackathon submission readiness audit

@@ -1,7 +1,9 @@
-"""Generates an MP4 video recording (demo/demo_recording.mp4) of the Celesto Sandbox Control Plane.
+"""DEPRECATED LEGACY OCTOBER 24 GENERATOR (Synthetic Mock Playback Only).
 
-Uses Pillow for high-definition frame rendering and PyAV (FFmpeg libx264) for
-hardware-independent, deterministic H.264 video encoding.
+This script renders the legacy Oct 24 synthetic demo (`demo/demo_recording.mp4`) targeting
+`/runs` on port 8000 with SQLite. Do NOT rename its output to `demo/walkthrough.mp4` or
+present it as genuine live Docker/PostgreSQL/Celesto execution.
+Follow `demo/README.md` and `demo/demo.ps1` to record `demo/walkthrough.mp4`.
 """
 
 import os

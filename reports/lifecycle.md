@@ -1,40 +1,52 @@
-# Execution Lifecycle & State Machine
+# Execution Lifecycle, Cleanup Verification & Crash Recovery
 
-The control plane implements a strict, unidirectional state machine governing all run attempts.
+The control plane and sandbox adapters enforce a strict state machine in `api/ledger.py` and `api/sandbox.py`.
 
 ```
-       [Client Request]
-              │
-      Validation Failed? ──► [HTTP 422 Rejected] (No ledger row)
-              │ Validation Passed
-              ▼
-          [queued] ◄────────────── Persisted to SQLite with UUIDv4
-              │
-     Semaphore Acquired
-              │
-              ▼
-          [running]
-              │
-       ───────┼───────────────
-      │       │               │
-      ▼       ▼               ▼
- [succeeded] [failed]    [timed_out]   (Terminal States)
+       [Client POST /api/runs]
+                 │
+    Validation Failed? ──► [HTTP 400 Bad Request]
+                 │ Valid
+                 ▼
+      [created] / [ready] ◄── Persisted to PostgreSQL 16
+                 │
+        Semaphore Acquired
+                 │
+                 ▼
+             [running]
+                 │
+      ┌──────────┼──────────┐
+      ▼          ▼          ▼
+ [succeeded]  [failed]  [timed_out]
+      │          │          │
+      └──────────┴──────────┘
+                 │  (try/finally runner.delete + optional transition)
+                 ▼
+             [deleted]
 ```
 
-## 1. Lifecycle State Definitions
+## 1. Allowed Lifecycle Transitions (`api/ledger.py`)
 
-1. **`rejected`**: The request violated schema constraints (empty command, whitespace-only, timeout out of bounds, invalid network type). Rejected at the FastAPI boundary with HTTP 422 without writing to the ledger.
-2. **`queued`**: A unique UUIDv4 run identifier is generated and a durable row is inserted into SQLite with status `queued` and ISO 8601 `created_at` timestamp before execution is scheduled.
-3. **`running`**: The background worker acquires a slot in the concurrency semaphore and updates the ledger row status to `running`.
-4. **`succeeded`**: The command completed with exit status 0. The output is captured, status is set to `succeeded`, and `completed_at` timestamp is recorded.
-5. **`failed`**: The command completed with a non-zero exit code or the sandbox encountered a runtime error. Stderr or error description is recorded in `error`.
-6. **`timed_out`**: Command execution exceeded the configured `timeout_seconds`. The runner is cancelled, status is set to `timed_out`, and `error="execution exceeded timeout policy"` is recorded.
+- `created` → `ready` | `running` | `failed` | `deleted`
+- `ready` → `running` | `failed` | `deleted`
+- `running` → `succeeded` | `failed` | `timed_out` | `deleted`
+- `succeeded` / `failed` / `timed_out` → `deleted`
+- `deleted` → *(terminal)*
 
-## 2. Transition Guardrails & Invariants
+## 2. Sandbox Cleanup & Provider Verification
 
-- **Terminal Immutability**: States `succeeded`, `failed`, and `timed_out` are strictly terminal. The transition guard in `api/ledger.py` raises `ValueError` if any code attempts to mutate a terminal run.
-- **Allowed Transitions**:
-  - `queued` ➔ `running`
-  - `running` ➔ `succeeded` | `failed` | `timed_out`
-- **Crash Recovery**: When the FastAPI service boots, `ledger.recover_pending_runs()` detects any orphan rows left in `queued` or `running` state from an abrupt host shutdown and marks them as `failed` with `error="server process restarted before execution completed"`.
-- **Idempotency**: Submissions containing an `idempotency_key` return the existing run record if the key was already registered, preventing duplicate execution attempts.
+- **`CelestoRunner` Handle Tracking (`api/sandbox.py`)**:
+  - Registers `self._active_computers[sandbox_name]` *before* calling `computer.start()`.
+  - If `start()` fails mid-provisioning, attempts cleanup immediately while preserving the original startup error (and reporting cleanup errors separately if deletion also fails).
+  - `delete()` explicitly returns `True` only after provider deletion completes without raising, returns `False` if no handle was tracked, and raises `SandboxError` on provider deletion failure without silently removing the tracked handle.
+- **API Worker Teardown (`api/main.py`)**:
+  - `execute_run()` invokes `runner.delete(sandbox_name)` inside a `try/finally` block on success, failure, timeout, and task cancellation, recording `cleanup_attempted`, `cleanup_succeeded`, and `cleanup_error` in `metadata` (and surfacing cleanup errors in `error` and logs).
+- **Independent Verification (`api/provider_helpers.py`)**:
+  - Live evaluation scripts verify deletion via `GET /v1/computers` (requiring HTTP `200`; API or network errors are treated as verification failures, never as empty-list passes).
+  - Single-sandbox live ephemeral lifecycle (`start` → `exec` → `delete` → verified absent) is recorded in [`reports/live_smoke_test.json`](live_smoke_test.json).
+  - Persistent stop/resume lifecycle (`CelestoRunner.verify_persistence`) is implemented and tested with mocked SDK; live execution has not yet been run.
+
+## 3. Crash Recovery & Task Shutdown
+
+- **Startup Recovery**: `ledger.recover_pending_runs()` marks interrupted `created`, `ready`, or `running` rows as `failed` (`"server process restarted before execution completed"`).
+- **Background Tasks**: `api/main.py` maintains strong references in `background_tasks` and cancels/awaits pending tasks during `lifespan` shutdown.

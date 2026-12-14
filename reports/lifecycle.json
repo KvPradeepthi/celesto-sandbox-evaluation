@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "report_type": "lifecycle",
+  "execution_mode": "hybrid_live_and_offline",
+  "status": "partially_verified_live",
+  "generated_at": "2026-12-13T09:05:00+00:00",
+  "cleanup_on_success": true,
+  "cleanup_on_failure": true,
+  "cleanup_on_interrupt": true,
+  "sandbox_names": [
+    "sbx-intercept151275",
+    "sbx-guestiso151275",
+    "sbx-failstep07ro169520",
+    "sbx-conc01169520",
+    "sbx-rel01169520"
+  ],
+  "allowed_states": ["created", "ready", "running", "succeeded", "failed", "timed_out", "deleted"],
+  "allowed_transitions": {
+    "created": ["ready", "running", "failed", "deleted"],
+    "ready": ["running", "failed", "deleted"],
+    "running": ["succeeded", "failed", "timed_out", "deleted"],
+    "succeeded": ["deleted"],
+    "failed": ["deleted"],
+    "timed_out": ["deleted"],
+    "deleted": []
+  },
+  "cleanup_and_verification": {
+    "handle_tracking": "CelestoRunner registers _active_computers[sandbox_name] before computer.start() and cleans partial provisions on startup errors.",
+    "explicit_deletion": "CelestoRunner.delete() returns True on deletion, False when untracked, and raises SandboxError on provider deletion errors.",
+    "api_worker_teardown": "execute_run() calls runner.delete() inside try/finally across success, failure, timeout, and cancellation and records cleanup_attempted/cleanup_succeeded/cleanup_error.",
+    "independent_provider_verification": "api/provider_helpers.py verify_computer_absent() requires HTTP 200 from GET /v1/computers confirming absence of tracked computer_id.",
+    "crash_recovery": "RunLedger.recover_pending_runs() marks interrupted created/ready/running runs failed at startup; background tasks are tracked and cancelled on lifespan shutdown."
+  },
+  "live_verified_ephemeral_cycles": [
+    {
+      "computer_id": "cmp_ec08d76023b7",
+      "source": "reports/live_smoke_test.json",
+      "boot_to_ready_s": 7.3914,
+      "wall_clock_s": 11.5829,
+      "deletion_verified": true
+    },
+    {
+      "computer_id": "cmp_113b27694c54",
+      "source": "reports/containment.json",
+      "wall_clock_s": 14.8953,
+      "delete_succeeded": true,
+      "deletion_verified_via_provider_api": true
+    }
+  ],
+  "persistent_stop_resume_lifecycle": {
+    "implementation": "CelestoRunner.verify_persistence (api/sandbox.py)",
+    "status": "verified_offline_mocked_sdk_only",
+    "live_executed": false
+  },
+  "evidence_references": [
+    "reports/lifecycle.md",
+    "reports/live_smoke_test.json",
+    "reports/containment.json",
+    "api/ledger.py",
+    "api/sandbox.py",
+    "api/provider_helpers.py"
+  ],
+  "limitations": [
+    "Live Celesto ephemeral lifecycle (start -> run -> delete -> GET /v1/computers absent) is verified in cmp_ec08d76023b7 and cmp_113b27694c54.",
+    "Live persistent stop/resume lifecycle and PostgreSQL container crash-recovery runtime have not yet been executed against live infrastructure."
+  ]
+}

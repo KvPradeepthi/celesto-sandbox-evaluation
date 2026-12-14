@@ -1,61 +1,59 @@
-# Celesto Sandbox Control Plane - Demo Suite
+# Celesto Sandbox Control Plane — Demo & Walkthrough Recording Guide
 
-This directory contains reproducible demo assets verifying the complete lifecycle of the Celesto Sandbox control plane and SQLite run ledger.
+Required deliverable path: **`demo/walkthrough.mp4`** (`<= 3` minutes).
 
-## Demo Options
+**Current status**: `MISSING` (`PENDING_GENUINE_RECORDING`) — Do **not** rename the legacy October 24 synthetic file `demo/demo_recording.mp4` as `demo/walkthrough.mp4`.
 
-You can experience and verify the demonstration in three ways:
+---
 
-### Option 1: Standalone Python Demo Runner (Recommended)
-Works cross-platform on Windows, macOS, and Linux. Automatically detects if the API is listening on `http://localhost:8000` (e.g., via Docker Compose or uvicorn). If not running, it runs seamlessly in-process using FastAPI's `TestClient` with an isolated temporary SQLite ledger.
+## 1. Runnable Local Demo Scripts (Strictly `SANDBOX_MODE=mock`, Zero Cloud Spend)
 
-```bash
-# Run against live server or standalone in-process
-python demo/run_demo.py
+Verify the running stack (`celesto-api` on `http://localhost:8081`, `celesto-ledger` PostgreSQL 16 on `5434:5432`) with either script:
 
-# Or target a specific remote/custom host
-python demo/run_demo.py --url http://127.0.0.1:8000
-```
-
-### Option 2: PowerShell Demo Script
-Sends actual HTTP requests to the running control plane:
-
+### Option A: PowerShell 10-Step Walkthrough (`demo/demo.ps1`)
 ```powershell
-# Start the stack first:
-docker compose up -d
+.\demo\demo.ps1 -BaseUrl http://localhost:8081 -SkipWorkflow
+# Remove -SkipWorkflow when recording live mock workflow & recovery trace generation:
+.\demo\demo.ps1 -BaseUrl http://localhost:8081
+```
+`demo/demo.ps1` pins `$env:SANDBOX_MODE = "mock"`, `$env:CELESTO_PROVIDER = "mock"`, and `$env:ALLOW_PAID_RUNS = "0"` so Celesto Cloud cannot be invoked accidentally.
 
-# Execute demo script:
-.\demo\demo.ps1
+### Option B: Standalone Python API Demo (`demo/run_demo.py`)
+Targets `http://localhost:8081` when running (or falls back to isolated SQLite `TestClient`):
+```powershell
+python demo/run_demo.py --url http://localhost:8081
 ```
 
-### Option 3: Interactive Visual Terminal Player (`demo_recording.html`)
-Open [`demo_recording.html`](demo_recording.html) directly in any web browser (Chrome, Edge, Firefox, Safari).
-- Zero external dependencies or network CDNs (100% offline).
-- Simulated animated terminal playback with adjustable speeds (1x, 2x, 5x, Instant).
-- Scrubbable progress bar, step navigation pills, and complete transcript viewer.
-
-### Option 4: Full HD MP4 Video Recording (`demo_recording.mp4`)
-A pre-rendered 58-second 720p H.264 video recording ([`demo_recording.mp4`](demo_recording.mp4)) showcasing the entire terminal interaction, from health check to isolation and ledger verification. Can be played in VLC, Windows Media Player, QuickTime, or uploaded directly to any review portal.
-- Can be re-generated deterministically anytime via: `python scripts/record_demo_video.py`
+### Legacy October 24 Assets (Historical Reference Only)
+- `demo/demo_recording.html`, `demo/demo_recording.mp4`, and `scripts/record_demo_video.py` are legacy October 24 synthetic mock recordings of the older `/runs` port-`8000` SQLite prototype. Never submit them as `demo/walkthrough.mp4`.
 
 ---
 
-## What the Demo Verifies
+## 2. Genuine Walkthrough Recording Procedure (`demo/walkthrough.mp4`, <= 3 Minutes)
 
-| Step | Scenario | Expected Behavior | Verification |
-|---|---|---|---|
-| **1. Probes** | `GET /health`, `GET /ready` | HTTP 200 `{"status": "ok", "ready": true}` | Verified service readiness & DB connection |
-| **2. Submission** | `POST /runs` (`echo ...`) | HTTP 202 Accepted, status `queued` | Assigned UUID, recorded in ledger |
-| **3. Lifecycle** | `GET /runs/{run_id}` | State transitions `queued` -> `running` -> `succeeded` | Timings recorded, output captured |
-| **4. Idempotency** | Duplicate `idempotency_key` | Identical `run_id` returned without re-execution | Deduped at control plane boundary |
-| **5. Fail-Explicit** | `POST /runs` (`exit 42`) | Status `failed`, non-zero status captured in error | Host control plane remains 100% stable |
-| **6. Validation** | `POST /runs` (`"   "`) | HTTP 422 Unprocessable Entity | Rejected before task scheduling |
-| **7. Ledger Query** | `GET /runs?status=failed` | Filtered array of matching runs | Filtered without database table locking |
+Automated CLI capture tools (`ffmpeg`, `obs64`) are not installed on this workstation. Record the actual desktop and live terminal session manually using **Windows Snipping Tool (Video mode)** (`Win + Shift + S` → Video) or **Xbox Game Bar** (`Win + Alt + R`).
+
+Pre-check: confirm both Compose containers are running (`docker compose ps -a` shows `celesto-api` `healthy` on `0.0.0.0:8081->8080/tcp` and `celesto-ledger` `healthy` on `0.0.0.0:5434->5432/tcp`).
+
+| Timestamp | Segment | Exact Commands & On-Screen Actions |
+|---|---|---|
+| **0:00–0:20** | Project Introduction & Architecture | Show repository root and `README.md` architecture diagram: FastAPI control plane (`8081:8080`) + PostgreSQL 16 ledger (`ledger:5432` internal / `5434` host) + SafetyGuard + `CelestoRunner` / `MockCelestoRunner`. |
+| **0:20–0:50** | Docker Compose Services & Health Checks | Run `docker compose ps -a`, `docker compose exec -T ledger pg_isready -U ledger -d ledger`, `Invoke-RestMethod http://localhost:8081/health`, and `Invoke-RestMethod http://localhost:8081/ready` showing HTTP `200 {"status":"ok"}`. |
+| **0:50–1:25** | Create & Retrieve an Agent Run | Run `python demo/run_demo.py --url http://localhost:8081` (or `POST /api/runs`), showing HTTP `201 Created`, invalid `execution_target` → `400`, missing ID → `404`, idempotency, `exit 42` fail-explicit handling, and `GET /api/runs/{run_id}`. |
+| **1:25–1:55** | PostgreSQL Persistence & Run History | Run `docker compose restart api`, wait for healthy status, query `Invoke-RestMethod http://localhost:8081/api/runs`, and run `docker compose exec -T ledger psql -U ledger -d ledger -c "SELECT run_id, sandbox_name, state FROM runs ORDER BY created_at;"` proving durability across API restarts. |
+| **1:55–2:25** | Failure Handling & Containment Evidence | Run `python scripts/run_failure_policy.py --mode mock --policy rollback` (`MOCK_SIMULATION`), tail `logs/commands.jsonl` (`sbx-intercept151275` `block` + `sbx-guestiso151275` `allow`), and show preserved historical live Stage 1 evidence in `reports/containment.json` (`cmp_113b27694c54`, `8/8` checks `PASSED`, canary SHA-256 unchanged, `$0.00000833... USD`). |
+| **2:25–2:50** | Evaluation Reports & Limitations | Show `reports/problem.json`, `capabilities.json`, `lifecycle.json`, `concurrency.json` (`mock_simulation`), `reliability.json` (`mock_simulation`), and `reports/postmortem.md`; state explicitly which runs are **Locally verified**, **Historical live evidence**, **Mock-only**, and **Outstanding**. |
+
+Stop recording (`<= 3:00`), save as **`demo/walkthrough.mp4`**, verify audio/video playback, host the file, and update `live_demo_url` in `README.md`.
 
 ---
 
-## Security & Reproducibility Notice
-- All mock and evaluated commands run without requiring cloud credentials or proprietary sandbox keys.
-- User commands are executed inside Celesto sandbox boundaries (Firecracker microVM / QEMU / cloud).
-- No host commands are executed directly on the host shell.
-- Zero secrets or API keys are stored in the repository.
+## 3. Pre-Capture & Submission Checklist
+
+- [ ] `docker compose ps` shows `celesto-api` healthy (`0.0.0.0:8081->8080/tcp`) and `celesto-ledger` healthy (`0.0.0.0:5434->5432/tcp`)
+- [ ] `$env:SANDBOX_MODE = "mock"` confirmed so no Celesto Cloud credits are consumed during the API demo
+- [ ] Terminal window font size legible (`14–16pt`), no secrets or API keys visible in environment output
+- [ ] All 6 timestamped segments (`0:00–2:50`, under `3:00` total) recorded cleanly from real terminal/Docker/psql output
+- [ ] Both `demo/run_demo.py` and `docker compose restart api` + `psql` durability checks shown cleanly
+- [ ] Historical `reports/containment.json` (`cmp_113b27694c54`) & `reports/live_smoke_test.json` (`cmp_ec08d76023b7`) clearly distinguished from mock simulations
+- [ ] Saved genuinely to `demo/walkthrough.mp4`, verified video playback start-to-end (`<= 180` seconds), hosted publicly, and `live_demo_url` updated in `README.md`

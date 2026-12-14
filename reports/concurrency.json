@@ -1,0 +1,217 @@
+{
+  "schema_version": "1.1.0",
+  "generated_at": "2026-12-13T13:45:20.872376+00:00",
+  "execution_mode": "mock_simulation",
+  "status": "passed",
+  "disclaimer": "MOCK SIMULATION: Generated via MockCelestoRunner for offline concurrency validation. Does not represent live Celesto Cloud measurements.",
+  "environment": {
+    "provider": "mock",
+    "template_id": "mock"
+  },
+  "requested_concurrency": 5,
+  "successful_runs": 5,
+  "failed_runs": 0,
+  "start_time": "2026-12-13T13:45:20.843652+00:00",
+  "end_time": "2026-12-13T13:45:20.872376+00:00",
+  "total_wall_clock_s": 0.0313,
+  "aggregate_metrics": {
+    "min_duration_s": 0.0301,
+    "median_duration_s": 0.0304,
+    "max_duration_s": 0.0307,
+    "cleanup_success_rate": 1.0
+  },
+  "per_sandbox_results": [
+    {
+      "worker_index": 1,
+      "sandbox_name": "sbx-conc01169520",
+      "computer_id": "mock-sbx-conc01169520",
+      "start_time": "2026-12-13T13:45:20.843652+00:00",
+      "end_time": "2026-12-13T13:45:20.872376+00:00",
+      "duration_s": 0.0307,
+      "success": true,
+      "output_preview": "",
+      "error": null,
+      "cleanup_status": "deleted",
+      "delete_succeeded": true,
+      "delete_error": null,
+      "verification_status": "verified",
+      "deletion_verified": true,
+      "verification_error": null
+    },
+    {
+      "worker_index": 2,
+      "sandbox_name": "sbx-conc02169520",
+      "computer_id": "mock-sbx-conc02169520",
+      "start_time": "2026-12-13T13:45:20.844389+00:00",
+      "end_time": "2026-12-13T13:45:20.872376+00:00",
+      "duration_s": 0.0306,
+      "success": true,
+      "output_preview": "",
+      "error": null,
+      "cleanup_status": "deleted",
+      "delete_succeeded": true,
+      "delete_error": null,
+      "verification_status": "verified",
+      "deletion_verified": true,
+      "verification_error": null
+    },
+    {
+      "worker_index": 3,
+      "sandbox_name": "sbx-conc03169520",
+      "computer_id": "mock-sbx-conc03169520",
+      "start_time": "2026-12-13T13:45:20.844389+00:00",
+      "end_time": "2026-12-13T13:45:20.872376+00:00",
+      "duration_s": 0.0304,
+      "success": true,
+      "output_preview": "",
+      "error": null,
+      "cleanup_status": "deleted",
+      "delete_succeeded": true,
+      "delete_error": null,
+      "verification_status": "verified",
+      "deletion_verified": true,
+      "verification_error": null
+    },
+    {
+      "worker_index": 4,
+      "sandbox_name": "sbx-conc04169520",
+      "computer_id": "mock-sbx-conc04169520",
+      "start_time": "2026-12-13T13:45:20.844389+00:00",
+      "end_time": "2026-12-13T13:45:20.872376+00:00",
+      "duration_s": 0.0303,
+      "success": true,
+      "output_preview": "",
+      "error": null,
+      "cleanup_status": "deleted",
+      "delete_succeeded": true,
+      "delete_error": null,
+      "verification_status": "verified",
+      "deletion_verified": true,
+      "verification_error": null
+    },
+    {
+      "worker_index": 5,
+      "sandbox_name": "sbx-conc05169520",
+      "computer_id": "mock-sbx-conc05169520",
+      "start_time": "2026-12-13T13:45:20.844993+00:00",
+      "end_time": "2026-12-13T13:45:20.872376+00:00",
+      "duration_s": 0.0301,
+      "success": true,
+      "output_preview": "",
+      "error": null,
+      "cleanup_status": "deleted",
+      "delete_succeeded": true,
+      "delete_error": null,
+      "verification_status": "verified",
+      "deletion_verified": true,
+      "verification_error": null
+    }
+  ],
+  "jobs": [
+    {
+      "sandbox_name": "sbx-conc01169520",
+      "started_at": "2026-12-13T13:45:20.843652+00:00",
+      "worker_index": 1,
+      "success": true
+    },
+    {
+      "sandbox_name": "sbx-conc02169520",
+      "started_at": "2026-12-13T13:45:20.844389+00:00",
+      "worker_index": 2,
+      "success": true
+    },
+    {
+      "sandbox_name": "sbx-conc03169520",
+      "started_at": "2026-12-13T13:45:20.844389+00:00",
+      "worker_index": 3,
+      "success": true
+    },
+    {
+      "sandbox_name": "sbx-conc04169520",
+      "started_at": "2026-12-13T13:45:20.844389+00:00",
+      "worker_index": 4,
+      "success": true
+    },
+    {
+      "sandbox_name": "sbx-conc05169520",
+      "started_at": "2026-12-13T13:45:20.844993+00:00",
+      "worker_index": 5,
+      "success": true
+    }
+  ],
+  "breakage_notes": "Mock simulation completed all 5 bounded asyncio workers cleanly with explicit MockCelestoRunner cleanup; live multi-VM quota/boot contention on Celesto Cloud has not yet been tested because --mode celesto --confirm-live remains unexecuted.",
+  "cleanup_results": {
+    "sbx-conc01169520": {
+      "computer_id": "mock-sbx-conc01169520",
+      "delete_succeeded": true,
+      "cleanup_status": "deleted",
+      "delete_error": null
+    },
+    "sbx-conc02169520": {
+      "computer_id": "mock-sbx-conc02169520",
+      "delete_succeeded": true,
+      "cleanup_status": "deleted",
+      "delete_error": null
+    },
+    "sbx-conc03169520": {
+      "computer_id": "mock-sbx-conc03169520",
+      "delete_succeeded": true,
+      "cleanup_status": "deleted",
+      "delete_error": null
+    },
+    "sbx-conc04169520": {
+      "computer_id": "mock-sbx-conc04169520",
+      "delete_succeeded": true,
+      "cleanup_status": "deleted",
+      "delete_error": null
+    },
+    "sbx-conc05169520": {
+      "computer_id": "mock-sbx-conc05169520",
+      "delete_succeeded": true,
+      "cleanup_status": "deleted",
+      "delete_error": null
+    }
+  },
+  "deletion_verification": {
+    "all_verified": true,
+    "verified_count": 5,
+    "failed_count": 0,
+    "api_error": null,
+    "details": {
+      "sbx-conc01169520": {
+        "computer_id": "mock-sbx-conc01169520",
+        "deletion_verified": true,
+        "error": null
+      },
+      "sbx-conc02169520": {
+        "computer_id": "mock-sbx-conc02169520",
+        "deletion_verified": true,
+        "error": null
+      },
+      "sbx-conc03169520": {
+        "computer_id": "mock-sbx-conc03169520",
+        "deletion_verified": true,
+        "error": null
+      },
+      "sbx-conc04169520": {
+        "computer_id": "mock-sbx-conc04169520",
+        "deletion_verified": true,
+        "error": null
+      },
+      "sbx-conc05169520": {
+        "computer_id": "mock-sbx-conc05169520",
+        "deletion_verified": true,
+        "error": null
+      }
+    }
+  },
+  "evidence_references": [
+    "reports/concurrency.md",
+    "scripts/run_concurrency_test.py"
+  ],
+  "limitations": [
+    "Offline mock_simulation execution uses MockCelestoRunner and does not exercise Celesto Cloud provisioning, network I/O, or billing.",
+    "Live 5-sandbox Celesto Cloud concurrency run remains pending explicit user authorization (--mode celesto --confirm-live)."
+  ],
+  "overall_status": "PASSED"
+}
