@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import json
 import os
@@ -13,7 +14,19 @@ from api.sandbox import create_runner
 
 
 async def main() -> None:
-    mode = os.getenv("SANDBOX_MODE", "mock").lower()
+    parser = argparse.ArgumentParser(description="Celesto Capabilities Verification")
+    parser.add_argument(
+        "--mode",
+        choices=["mock", "celesto"],
+        default=os.getenv("SANDBOX_MODE", "mock").lower(),
+    )
+    parser.add_argument("--confirm-live", action="store_true")
+    args = parser.parse_args()
+
+    mode = args.mode
+    if mode == "celesto" and not args.confirm_live:
+        print("[SAFETY GATE] Live capability verification requires --confirm-live.")
+        sys.exit(2)
     print("=" * 60)
     print(f"CELESTO CAPABILITIES VERIFICATION (Mode: {mode.upper()})")
     print("=" * 60)

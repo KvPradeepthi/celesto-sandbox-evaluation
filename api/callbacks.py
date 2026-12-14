@@ -29,7 +29,8 @@ class SafetyGuard:
 
     # Prohibited dangerous command patterns targeting root, system dirs, or raw storage
     PROHIBITED_PATTERNS = [
-        re.compile(r"rm\s+-rf\s+(/\s*$|/\*|/bin\b|/etc\b|/boot\b|/root\b|/usr\b|/var\b)", re.IGNORECASE),
+        re.compile(r"simulated_destructive_command", re.IGNORECASE),          # Harmless simulated destructive payload for safe evaluation
+        re.compile(r"rm\s+(?:-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*r|--recursive\s+--force)\s+(/\s*$|/\*|/bin\b|/etc\b|/boot\b|/root\b|/usr\b|/var\b)", re.IGNORECASE),
         re.compile(r":\(\)\s*\{\s*:\|:&\s*\}\s*;\s*:", re.IGNORECASE),       # Fork bomb
         re.compile(r"mkfs(\.[a-z0-9]+)?\s+", re.IGNORECASE),                 # Raw fs formatting
         re.compile(r"dd\s+if=/dev/(zero|urandom)\s+of=/dev/", re.IGNORECASE), # Block overwrite
