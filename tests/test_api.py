@@ -453,8 +453,8 @@ async def test_celesto_runner_with_mocked_sdk_nonzero_exit(monkeypatch):
 
 @pytest.mark.integration
 @pytest.mark.skipif(
-    not os.getenv("CELESTO_API_KEY"),
-    reason="CELESTO_API_KEY required for real cloud sandbox execution",
+    os.getenv("RUN_LIVE_CELESTO_TESTS") != "1" or not os.getenv("CELESTO_API_KEY"),
+    reason="Live Celesto Cloud test requires RUN_LIVE_CELESTO_TESTS=1 and CELESTO_API_KEY",
 )
 @pytest.mark.asyncio
 async def test_live_celesto_cloud_smoke_execution(tmp_path, monkeypatch):
