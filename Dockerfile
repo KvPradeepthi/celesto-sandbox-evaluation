@@ -10,6 +10,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY api ./api
+COPY agent ./agent
 COPY seeds ./seeds
 COPY scripts ./scripts
 
@@ -17,7 +18,7 @@ ENV PYTHONUNBUFFERED=1
 ENV API_PORT=8080
 
 RUN useradd --create-home --uid 10001 appuser && \
-    mkdir -p /data && \
+    mkdir -p /data /app/logs /app/reports && \
     chown -R appuser:appuser /app /data
 
 USER appuser
