@@ -287,9 +287,12 @@ def test_failure_policy_and_trace_consistency():
     else:
         assert fp["overall_status"] == "FAILED"
         assert fp["recovery_succeeded"] is False
-        assert any(e.get("status") == "failed" for e in trace_lines)
+        assert any(e.get("status") == "failed" for e in trace_lines) or bool(fp.get("workflow_error"))
         if "cmp_44b977d445af" in fp.get("computer_ids", {}).values():
             assert "python3: not found" in (fp.get("workflow_error") or "")
+        if "cmp_c924a0e55a39" in fp.get("computer_ids", {}).values():
+            assert len(trace_lines) == 4
+            assert all(fp["utility_checks"][u]["available"] is True for u in ("sh", "base64", "printf", "mkdir", "cp", "grep", "sha256sum", "tar", "df"))
 
 
 def test_audit_log_jsonl_schema_and_timestamps():

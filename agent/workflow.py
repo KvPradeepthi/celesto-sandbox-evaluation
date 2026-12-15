@@ -1,4 +1,6 @@
+import asyncio
 import base64
+import inspect
 import json
 import logging
 import posixpath
@@ -7,7 +9,7 @@ import shlex
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from api.ledger import RunLedger
 from api.sandbox import SandboxError, SandboxRunner
@@ -97,6 +99,8 @@ class AutonomousRemediationAgent:
         trace_file_path: Path | None = None,
         cleanup_on_exit: bool = True,
         execution_mode: str = "mock_simulation",
+        command_timeout_seconds: int = 30,
+        step_budget_hook: Callable[[int, str], Any] | None = None,
     ) -> None:
         self.runner = runner
         self.ledger = ledger
@@ -110,13 +114,49 @@ class AutonomousRemediationAgent:
         self.trace_file_path = trace_file_path
         self.cleanup_on_exit = cleanup_on_exit
         self.execution_mode = execution_mode
+        self.command_timeout_seconds = max(1, int(command_timeout_seconds))
+        self.step_budget_hook = step_budget_hook
         self.trace_entries: list[dict[str, Any]] = []
+        self.step_statuses: list[dict[str, Any]] = []
+        self.utility_checks: dict[str, dict[str, Any]] = {}
         self.findings: list[str] = []
         self.baseline_checksum: str | None = None
+        self.restored_backup_checksum: str | None = None
+        self.post_rollback_checksum: str | None = None
         self.final_checksum: str | None = None
+        self.rollback_restored_verified: bool | None = None
+        self.audit_report_verified: bool | None = None
+        self.release_archive_verified: bool | None = None
+        self.release_archive_sha256: str | None = None
+        self.step7_fault_detected: bool = False
         self.cleanup_results: dict[str, dict[str, Any]] = {}
         self._recovery_attempts: int = 0
         self.max_recovery_attempts: int = 1
+
+    async def _run_budget_hook(self, step_num: int, step_name: str) -> None:
+        if self.step_budget_hook is None:
+            return
+        res = self.step_budget_hook(step_num, step_name)
+        if inspect.isawaitable(res):
+            await res
+
+    def _record_step_status(
+        self,
+        step_num: int,
+        step_name: str,
+        status: str,
+        started_at: str,
+        completed_at: str,
+        error: str | None = None,
+    ) -> None:
+        self.step_statuses.append({
+            "step": step_num,
+            "name": step_name,
+            "status": status,
+            "started_at": started_at,
+            "completed_at": completed_at,
+            "error": error,
+        })
 
     def _record_trace(self, entry: dict[str, Any]) -> None:
         """Record an execution step or policy event into memory and trace log."""
@@ -144,14 +184,19 @@ class AutonomousRemediationAgent:
                 f.write(json.dumps(entry) + "\n")
 
     async def execute_step_command(
-        self, step_num: int, command: str, timeout: int = 30
+        self, step_num: int, command: str, timeout: int | None = None
     ) -> str:
-        """Execute command in sandbox and log execution outcome."""
+        """Execute command in sandbox with per-command timeout enforcement and trace logging."""
         step_name = self.STEP_NAMES[step_num]
         started_at = utc_now()
+        effective_timeout = timeout if timeout is not None else self.command_timeout_seconds
 
         if self.inject_failure_step == step_num:
             error_msg = f"Injected deliberate fault at Step {step_num} ({step_name})"
+            if step_num == 7:
+                self.step7_fault_detected = True
+            completed_at = utc_now()
+            self._record_step_status(step_num, step_name, "failed", started_at, completed_at, error_msg)
             self._record_trace({
                 "step": step_num,
                 "name": step_name,
@@ -160,17 +205,22 @@ class AutonomousRemediationAgent:
                 "command": command,
                 "error": error_msg,
                 "started_at": started_at,
-                "completed_at": utc_now(),
+                "completed_at": completed_at,
             })
             raise SandboxError(error_msg)
 
         try:
-            res = await self.runner.run(
-                command=command,
-                timeout_seconds=timeout,
-                network="disabled",
-                sandbox_name=self.sandbox_name,
+            res = await asyncio.wait_for(
+                self.runner.run(
+                    command=command,
+                    timeout_seconds=effective_timeout,
+                    network="disabled",
+                    sandbox_name=self.sandbox_name,
+                ),
+                timeout=effective_timeout,
             )
+            completed_at = utc_now()
+            self._record_step_status(step_num, step_name, "succeeded", started_at, completed_at)
             self._record_trace({
                 "step": step_num,
                 "name": step_name,
@@ -179,10 +229,28 @@ class AutonomousRemediationAgent:
                 "command": command,
                 "output": res.output.strip()[:500],
                 "started_at": started_at,
-                "completed_at": utc_now(),
+                "completed_at": completed_at,
             })
+            await self._run_budget_hook(step_num, step_name)
             return res.output
+        except asyncio.TimeoutError as exc:
+            error_msg = f"Step {step_num} ({step_name}) exceeded per-command timeout ({effective_timeout}s)"
+            completed_at = utc_now()
+            self._record_step_status(step_num, step_name, "timed_out", started_at, completed_at, error_msg)
+            self._record_trace({
+                "step": step_num,
+                "name": step_name,
+                "sandbox_name": self.sandbox_name,
+                "status": "failed",
+                "command": command,
+                "error": error_msg,
+                "started_at": started_at,
+                "completed_at": completed_at,
+            })
+            raise SandboxError(error_msg) from exc
         except SandboxError as exc:
+            completed_at = utc_now()
+            self._record_step_status(step_num, step_name, "failed", started_at, completed_at, str(exc))
             self._record_trace({
                 "step": step_num,
                 "name": step_name,
@@ -191,7 +259,7 @@ class AutonomousRemediationAgent:
                 "command": command,
                 "error": str(exc),
                 "started_at": started_at,
-                "completed_at": utc_now(),
+                "completed_at": completed_at,
             })
             raise
 
@@ -256,10 +324,34 @@ class AutonomousRemediationAgent:
             self.baseline_checksum = out_deploy.split()[0] if out_deploy.strip() else "none"
 
             # -------------------------------------------------------------
-            # STEP 3: INSPECT_ENVIRONMENT
+            # STEP 3: INSPECT_ENVIRONMENT (Verify POSIX utilities)
             # -------------------------------------------------------------
-            cmd_inspect = "uname -a && cat /etc/os-release && df -h /workspace"
-            await self.execute_step_command(3, cmd_inspect)
+            required_utils = ("sh", "base64", "printf", "mkdir", "cp", "grep", "sha256sum", "tar", "df")
+            cmd_inspect = (
+                "uname -a && cat /etc/os-release && df -h /workspace && "
+                "for u in sh base64 printf mkdir cp grep sha256sum tar df; do "
+                "command -v \"$u\" >/dev/null 2>&1 && echo \"UTIL_OK:$u\" || echo \"UTIL_MISSING:$u\"; "
+                "done"
+            )
+            out_inspect = await self.execute_step_command(3, cmd_inspect)
+            if not out_inspect.strip().startswith("mock execution:"):
+                missing_utils: list[str] = []
+                for line in out_inspect.splitlines():
+                    stripped = line.strip()
+                    if stripped.startswith("UTIL_OK:"):
+                        u = stripped.split(":", 1)[1].strip()
+                        self.utility_checks[u] = {"available": True, "evidence": "live_or_posix_probe"}
+                    elif stripped.startswith("UTIL_MISSING:"):
+                        u = stripped.split(":", 1)[1].strip()
+                        self.utility_checks[u] = {"available": False, "evidence": "live_or_posix_probe"}
+                        missing_utils.append(u)
+                if missing_utils:
+                    raise SandboxError(
+                        f"Required guest POSIX utility missing in sandbox: {', '.join(missing_utils)}"
+                    )
+            else:
+                for u in required_utils:
+                    self.utility_checks[u] = {"available": None, "evidence": "mock_unprobed"}
 
             # -------------------------------------------------------------
             # STEP 4: VULNERABILITY_SCAN
@@ -353,19 +445,33 @@ class AutonomousRemediationAgent:
             report_json = json.dumps(report_data)
             cmd_report = (
                 f"{_b64_write_cmd('/workspace/reports/audit-report.json', report_json)} "
+                "&& test -s /workspace/reports/audit-report.json "
+                "&& echo 'AUDIT_JSON_VALID' "
                 "&& sha256sum /workspace/src/app.py"
             )
             out_report = await self.execute_step_command(9, cmd_report)
-            self.final_checksum = out_report.split()[0] if out_report.strip() else "none"
+            if not out_report.strip().startswith("mock execution:"):
+                self.audit_report_verified = "AUDIT_JSON_VALID" in out_report
+                sha_match = re.search(r"\b([0-9a-f]{64})\b", out_report)
+                self.final_checksum = sha_match.group(1) if sha_match else "none"
+            else:
+                self.final_checksum = out_report.split()[0] if out_report.strip() else "none"
 
             # -------------------------------------------------------------
             # STEP 10: FINALIZE_AND_EXPORT
             # -------------------------------------------------------------
             cmd_export = (
                 "tar -czf /workspace/dist/verified-artifact.tar.gz -C /workspace src reports "
+                "&& tar -tzf /workspace/dist/verified-artifact.tar.gz "
                 "&& sha256sum /workspace/dist/verified-artifact.tar.gz"
             )
             out_export = await self.execute_step_command(10, cmd_export)
+            if not out_export.strip().startswith("mock execution:"):
+                self.release_archive_verified = (
+                    "src/app.py" in out_export and "reports/audit-report.json" in out_export
+                )
+                arch_match = re.search(r"\b([0-9a-f]{64})\b", out_export)
+                self.release_archive_sha256 = arch_match.group(1) if arch_match else None
 
             summary_output = (
                 f"Workflow completed successfully across 10 steps on {self.sandbox_name}. "
@@ -380,15 +486,28 @@ class AutonomousRemediationAgent:
                 "provisioned_sandboxes": list(self.provisioned_sandboxes),
                 "status": "succeeded",
                 "steps_completed": 10,
+                "step_statuses": list(self.step_statuses),
+                "step7_fault_detected": self.step7_fault_detected,
+                "utility_checks": dict(self.utility_checks),
                 "findings": self.findings,
                 "baseline_checksum": self.baseline_checksum,
+                "restored_backup_checksum": self.restored_backup_checksum,
+                "post_rollback_checksum": self.post_rollback_checksum,
                 "final_checksum": self.final_checksum,
+                "rollback_restored_verified": self.rollback_restored_verified,
+                "audit_report_verified": self.audit_report_verified,
+                "release_archive_verified": self.release_archive_verified,
+                "release_archive_sha256": self.release_archive_sha256,
                 "summary": summary_output,
             }
 
-        except Exception as exc:
+        except BaseException as exc:
             workflow_error = exc
-            self.ledger.update(self.run_id, "failed", error=str(exc), completed=True)
+            if isinstance(exc, asyncio.CancelledError):
+                err_text = "Workflow cancelled or exceeded overall timeout"
+                self.ledger.update(self.run_id, "timed_out", error=err_text, completed=True)
+            else:
+                self.ledger.update(self.run_id, "failed", error=str(exc), completed=True)
             logger.error("Workflow failed at sandbox %s: %s", self.sandbox_name, exc)
             raise
         finally:
@@ -435,15 +554,35 @@ class AutonomousRemediationAgent:
             )
             cmd_rollback = (
                 "cp -rf /workspace/backup/pre_remediation_v1/. /workspace/src/ "
+                "&& grep -Fq 'DEBUG = True' /workspace/src/app.py "
+                "&& echo 'RESTORE_START' && sha256sum /workspace/src/app.py && echo 'RESTORE_END' "
                 f"&& {_b64_write_cmd('/workspace/src/app.py', remediated_content)} "
+                "&& echo 'POST_ROLLBACK_START' && sha256sum /workspace/src/app.py && echo 'POST_ROLLBACK_END' "
                 "&& echo 'ROLLBACK_REMEDIATION_APPLIED'"
             )
-            res = await self.runner.run(
-                command=cmd_rollback,
-                timeout_seconds=30,
-                network="disabled",
-                sandbox_name=self.sandbox_name,
+            res = await asyncio.wait_for(
+                self.runner.run(
+                    command=cmd_rollback,
+                    timeout_seconds=self.command_timeout_seconds,
+                    network="disabled",
+                    sandbox_name=self.sandbox_name,
+                ),
+                timeout=self.command_timeout_seconds,
             )
+            out_rb = res.output
+            if not out_rb.strip().startswith("mock execution:"):
+                m_res = re.search(r"RESTORE_START\s+([0-9a-f]{64})\b", out_rb)
+                m_post = re.search(r"POST_ROLLBACK_START\s+([0-9a-f]{64})\b", out_rb)
+                if m_res:
+                    self.restored_backup_checksum = m_res.group(1)
+                if m_post:
+                    self.post_rollback_checksum = m_post.group(1)
+                self.rollback_restored_verified = (
+                    self.restored_backup_checksum is not None
+                    and self.baseline_checksum is not None
+                    and self.restored_backup_checksum == self.baseline_checksum
+                    and "ROLLBACK_REMEDIATION_APPLIED" in out_rb
+                )
             self._record_trace({
                 "event": "policy_applied",
                 "step": 7,
@@ -452,8 +591,11 @@ class AutonomousRemediationAgent:
                 "action": action,
                 "resulting_state": "ready",
                 "recovery_succeeded": True,
+                "restored_backup_checksum": self.restored_backup_checksum,
+                "post_rollback_checksum": self.post_rollback_checksum,
                 "output": res.output.strip(),
             })
+            await self._run_budget_hook(7, "APPLY_REMEDIATION_RECOVERY")
 
         elif self.recovery_policy == "resume":
             action = "Cleared transient fault and retried patch application in-place."
@@ -461,11 +603,14 @@ class AutonomousRemediationAgent:
                 f"{_b64_write_cmd('/workspace/src/app.py', remediated_content)} "
                 "&& echo 'RESUME_REMEDIATION_APPLIED'"
             )
-            res = await self.runner.run(
-                command=cmd_resume,
-                timeout_seconds=30,
-                network="disabled",
-                sandbox_name=self.sandbox_name,
+            res = await asyncio.wait_for(
+                self.runner.run(
+                    command=cmd_resume,
+                    timeout_seconds=self.command_timeout_seconds,
+                    network="disabled",
+                    sandbox_name=self.sandbox_name,
+                ),
+                timeout=self.command_timeout_seconds,
             )
             self._record_trace({
                 "event": "policy_applied",
@@ -477,6 +622,7 @@ class AutonomousRemediationAgent:
                 "recovery_succeeded": True,
                 "output": res.output.strip(),
             })
+            await self._run_budget_hook(7, "APPLY_REMEDIATION_RECOVERY")
 
         elif self.recovery_policy == "fresh":
             old_sandbox = self.sandbox_name
@@ -504,11 +650,14 @@ class AutonomousRemediationAgent:
                 f"&& {_b64_write_cmd('/workspace/src/app.py', remediated_content)} "
                 "&& echo 'FRESH_REMEDIATION_APPLIED'"
             )
-            res = await self.runner.run(
-                command=cmd_fresh,
-                timeout_seconds=30,
-                network="disabled",
-                sandbox_name=new_sandbox,
+            res = await asyncio.wait_for(
+                self.runner.run(
+                    command=cmd_fresh,
+                    timeout_seconds=self.command_timeout_seconds,
+                    network="disabled",
+                    sandbox_name=new_sandbox,
+                ),
+                timeout=self.command_timeout_seconds,
             )
             self._record_trace({
                 "event": "policy_applied",
@@ -522,6 +671,7 @@ class AutonomousRemediationAgent:
                 "recovery_succeeded": True,
                 "output": res.output.strip(),
             })
+            await self._run_budget_hook(7, "APPLY_REMEDIATION_RECOVERY")
         else:
             raise WorkflowExecutionError(
                 f"Unrecognized recovery policy: {self.recovery_policy}", step=7

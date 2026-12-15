@@ -1,8 +1,8 @@
 {
-  "schema_version": "1.1.0",
-  "generated_at": "2026-12-15T12:48:19.380958+00:00",
+  "schema_version": "1.2.0",
+  "generated_at": "2026-12-15T17:25:39.818217+00:00",
   "execution_mode": "live_celesto_cloud",
-  "status": "failed",
+  "status": "passed",
   "disclaimer": "LIVE EXECUTION: Generated via genuine Celesto Cloud Micro computer(s).",
   "policy": "rollback",
   "selected_policy": "rollback",
@@ -10,50 +10,235 @@
   "failed_step": 7,
   "trace_path": "reports/failure_trace.jsonl",
   "provisioned_sandboxes": [
-    "sbx-failstep07ro338868"
+    "sbx-failstep07ro55033cf2"
   ],
   "computer_ids": {
-    "sbx-failstep07ro338868": "cmp_44b977d445af"
+    "sbx-failstep07ro55033cf2": "cmp_2579c34ad20d"
   },
   "cleanup_results": {
-    "sbx-failstep07ro338868": {
+    "sbx-failstep07ro55033cf2": {
       "deleted": true,
       "error": null
     }
   },
   "deletion_verification": {
-    "sbx-failstep07ro338868": {
-      "computer_id": "cmp_44b977d445af",
+    "sbx-failstep07ro55033cf2": {
+      "computer_id": "cmp_2579c34ad20d",
       "verified_absent": true,
       "error": null
     }
   },
+  "step_statuses": [
+    {
+      "step": 1,
+      "name": "INITIALIZE_WORKSPACE",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:25:03.226939+00:00",
+      "completed_at": "2026-12-15T17:25:16.920137+00:00",
+      "error": null
+    },
+    {
+      "step": 2,
+      "name": "DEPLOY_CANARY_ARTIFACT",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:25:16.922137+00:00",
+      "completed_at": "2026-12-15T17:25:17.521060+00:00",
+      "error": null
+    },
+    {
+      "step": 3,
+      "name": "INSPECT_ENVIRONMENT",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:25:17.523171+00:00",
+      "completed_at": "2026-12-15T17:25:18.203498+00:00",
+      "error": null
+    },
+    {
+      "step": 4,
+      "name": "VULNERABILITY_SCAN",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:25:18.205503+00:00",
+      "completed_at": "2026-12-15T17:25:22.695064+00:00",
+      "error": null
+    },
+    {
+      "step": 5,
+      "name": "EVALUATE_FINDINGS",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:25:24.474480+00:00",
+      "completed_at": "2026-12-15T17:25:25.601267+00:00",
+      "error": null
+    },
+    {
+      "step": 6,
+      "name": "CREATE_CHECKPOINT",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:25:25.602749+00:00",
+      "completed_at": "2026-12-15T17:25:26.727666+00:00",
+      "error": null
+    },
+    {
+      "step": 7,
+      "name": "APPLY_REMEDIATION",
+      "status": "failed",
+      "started_at": "2026-12-15T17:25:26.728693+00:00",
+      "completed_at": "2026-12-15T17:25:26.729687+00:00",
+      "error": "Injected deliberate fault at Step 7 (APPLY_REMEDIATION)"
+    },
+    {
+      "step": 8,
+      "name": "VERIFY_INTEGRITY",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:25:29.798033+00:00",
+      "completed_at": "2026-12-15T17:25:32.052437+00:00",
+      "error": null
+    },
+    {
+      "step": 9,
+      "name": "GENERATE_AUDIT_REPORT",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:25:32.053333+00:00",
+      "completed_at": "2026-12-15T17:25:32.769085+00:00",
+      "error": null
+    },
+    {
+      "step": 10,
+      "name": "FINALIZE_AND_EXPORT",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:25:32.771089+00:00",
+      "completed_at": "2026-12-15T17:25:33.589322+00:00",
+      "error": null
+    }
+  ],
+  "utility_checks": {
+    "sh": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "base64": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "printf": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "mkdir": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "cp": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "grep": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "sha256sum": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "tar": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "df": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    }
+  },
+  "injected_step7_failure": {
+    "fault_injected_at_step": 7,
+    "detected": true
+  },
+  "checksums": {
+    "baseline_checksum": "fd9329eb4bbce88dc9f5ab9a51f5fffb591ccaf0de7e0ff2317a1c321b7930de",
+    "restored_backup_checksum": "fd9329eb4bbce88dc9f5ab9a51f5fffb591ccaf0de7e0ff2317a1c321b7930de",
+    "post_rollback_checksum": "a565b7b902d1566daa854f8f3fbded4f81215db2ded10a86683bd4631084d4b6",
+    "final_checksum": "a565b7b902d1566daa854f8f3fbded4f81215db2ded10a86683bd4631084d4b6",
+    "rollback_restored_verified": true
+  },
+  "workflow_continuation": {
+    "continued_through_steps_8_to_10": true,
+    "audit_report_verified": true,
+    "release_archive_verified": true,
+    "release_archive_sha256": "de28bf68b31035431ff177e5ba6e539da5b3d3129def25faa1680a042f76300f"
+  },
+  "spend_control": {
+    "max_spend_usd": "0.01",
+    "workflow_timeout_seconds": 240.0,
+    "command_timeout_seconds": 30,
+    "periodic_checks": [
+      {
+        "step": 4,
+        "step_name": "VULNERABILITY_SCAN",
+        "ts": "2026-12-15T17:25:24.474480+00:00",
+        "credit_remaining_usd": "4.999316666666666666666666667",
+        "cumulative_deduction_exact_usd": "0.000037500000000000000000000",
+        "retained_count": 1
+      },
+      {
+        "step": 7,
+        "step_name": "APPLY_REMEDIATION_RECOVERY",
+        "ts": "2026-12-15T17:25:29.798033+00:00",
+        "credit_remaining_usd": "4.999291666666666666666666667",
+        "cumulative_deduction_exact_usd": "0.000062500000000000000000000",
+        "retained_count": 1
+      },
+      {
+        "step": 10,
+        "step_name": "FINALIZE_AND_EXPORT",
+        "ts": "2026-12-15T17:25:35.126422+00:00",
+        "credit_remaining_usd": "4.999270833333333333333333333",
+        "cumulative_deduction_exact_usd": "0.000083333333333333333333334",
+        "retained_count": 1
+      }
+    ],
+    "budget_threshold_exceeded": false,
+    "within_budget_threshold": true,
+    "client_threshold_limitation": "Client-side --max-spend-usd and periodic /v1/billing/usage-overview checks are a best-effort stopping threshold ONLY and NOT a provider-enforced spending cap. Celesto Cloud may lag metric aggregation slightly or continue accruing charges if sandbox deletion fails on the provider side."
+  },
+  "prior_historical_failure": {
+    "computer_id": "cmp_44b977d445af",
+    "sandbox_name": "sbx-failstep07ro338868",
+    "status": "FAILED",
+    "failed_at_step": 2,
+    "reason": "python3: not found in scratch image prior to POSIX refactor",
+    "archive_report_path": "reports/historical_failure_cmp_44b977d445af.json",
+    "archive_trace_path": "reports/historical_failure_cmp_44b977d445af.jsonl"
+  },
   "verification_checks": {
-    "workflow_succeeded": false,
+    "workflow_succeeded": true,
+    "single_sandbox_enforced": true,
     "all_cleanups_succeeded": true,
     "all_deletions_verified": true,
-    "billing_verified": true
+    "billing_verified": true,
+    "within_budget_threshold": true
   },
-  "overall_status": "FAILED",
+  "overall_status": "PASSED",
   "recovery_action": "Restored workspace from pre-remediation Step 6 checkpoint and applied verified fallback patch.",
-  "recovery_succeeded": false,
-  "resulting_state": "failed",
-  "workflow_error": "sandbox command exited with status 127: /bin/sh: 1: python3: not found\n",
+  "recovery_succeeded": true,
+  "resulting_state": "succeeded",
+  "workflow_error": null,
   "evidence_references": [
     "reports/failure_trace.jsonl",
     "reports/failure-policy.md",
+    "reports/historical_failure_cmp_44b977d445af.json",
+    "reports/historical_failure_cmp_44b977d445af.jsonl",
     "agent/workflow.py",
     "scripts/run_failure_policy.py"
   ],
   "limitations": [
-    "Live Step-7 fault was deliberately injected at workflow step 7 to validate provider recovery and cleanup."
+    "Live Step-7 fault was deliberately injected at workflow step 7 to validate provider recovery and cleanup.",
+    "Client-side --max-spend-usd and periodic /v1/billing/usage-overview checks are a best-effort stopping threshold ONLY and NOT a provider-enforced spending cap. Celesto Cloud may lag metric aggregation slightly or continue accruing charges if sandbox deletion fails on the provider side."
   ],
   "rationale": "Rollback was selected because in a multi-step code remediation pipeline, modifying guest files in-place risks leaving the workspace in a corrupted, half-applied state if a patch fails mid-flight. Reverting to the verified Step-6 backup provides guaranteed idempotency without the higher latency and USD cost of provisioning an entirely fresh microVM from scratch, while ensuring that subsequent verification steps test a clean, deterministic baseline.",
   "billing_evidence": {
     "billing_pre_raw": {
       "available": true,
       "state": "trial",
-      "trial_credit_remaining_usd": "4.999433333333333333333333333",
+      "trial_credit_remaining_usd": "4.999354166666666666666666667",
       "prepaid_credit_remaining_usd": null,
       "promotional_credit_remaining_usd": null,
       "promotional_credit_expires_at": null,
@@ -66,20 +251,20 @@
       "running_limit": 50,
       "retained_count": 0,
       "month_started_at": "2026-12-01T00:00:00Z",
-      "month_to_date_estimated_cost_usd": "0.0005666666666666666666666666667",
+      "month_to_date_estimated_cost_usd": "0.0006125",
       "usage_by_size": [
         {
           "size_id": "micro",
-          "checkpointed_seconds": 136,
-          "estimated_cost_usd": "0.0005666666666666666666666666667"
+          "checkpointed_seconds": 147,
+          "estimated_cost_usd": "0.0006125"
         }
       ],
-      "checkpointed_seconds": 136
+      "checkpointed_seconds": 147
     },
     "billing_post_raw": {
       "available": true,
       "state": "trial",
-      "trial_credit_remaining_usd": "4.9993875",
+      "trial_credit_remaining_usd": "4.999266666666666666666666667",
       "prepaid_credit_remaining_usd": null,
       "promotional_credit_remaining_usd": null,
       "promotional_credit_expires_at": null,
@@ -92,23 +277,23 @@
       "running_limit": 50,
       "retained_count": 0,
       "month_started_at": "2026-12-01T00:00:00Z",
-      "month_to_date_estimated_cost_usd": "0.0005666666666666666666666666667",
+      "month_to_date_estimated_cost_usd": "0.0006125",
       "usage_by_size": [
         {
           "size_id": "micro",
-          "checkpointed_seconds": 136,
-          "estimated_cost_usd": "0.0005666666666666666666666666667"
+          "checkpointed_seconds": 147,
+          "estimated_cost_usd": "0.0006125"
         }
       ],
-      "checkpointed_seconds": 136
+      "checkpointed_seconds": 147
     },
-    "promotional_balance_pre_usd": "4.999433333333333333333333333",
-    "promotional_balance_post_usd": "4.9993875",
+    "promotional_balance_pre_usd": "4.999354166666666666666666667",
+    "promotional_balance_post_usd": "4.999266666666666666666666667",
     "auto_top_up_api_observation": "unavailable_in_usage_overview_api",
-    "provider_reported_deduction_usd": 4.5833333333333334e-05,
-    "provider_reported_deduction_exact_usd": "0.000045833333333333333333333",
-    "provider_reported_checkpointed_seconds_pre": 136,
-    "provider_reported_checkpointed_seconds_post": 136,
+    "provider_reported_deduction_usd": 8.75e-05,
+    "provider_reported_deduction_exact_usd": "0.000087500000000000000000000",
+    "provider_reported_checkpointed_seconds_pre": 147,
+    "provider_reported_checkpointed_seconds_post": 147,
     "provider_reported_checkpointed_seconds_delta": 0,
     "billing_evidence_note": "provider_reported_deduction_usd is authoritative from trial_credit_remaining_usd delta. Raw non-sensitive fields from /v1/billing/usage-overview are preserved verbatim; absent fields are recorded as 'unavailable' without inference."
   }

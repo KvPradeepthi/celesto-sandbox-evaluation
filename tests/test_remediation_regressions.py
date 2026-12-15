@@ -662,12 +662,14 @@ async def test_failure_policy_live_verifies_deletion_and_billing_delta(monkeypat
             self._computer_ids[sandbox_name] = comp.id
             return comp
 
-    pre_bill = {"state": "trial", "available": True, "trial_credit_remaining_usd": "5.0", "running_count": 0, "running_limit": 50}
-    post_bill = {"state": "trial", "available": True, "trial_credit_remaining_usd": "4.99998", "running_count": 0, "running_limit": 50}
-    bills = iter([pre_bill, post_bill])
+    pre_bill = {"state": "trial", "available": True, "trial_credit_remaining_usd": "5.0", "running_count": 0, "running_limit": 50, "retained_count": 0}
+    step_bill = {"state": "trial", "available": True, "trial_credit_remaining_usd": "4.99999", "running_count": 0, "running_limit": 50, "retained_count": 0}
+    post_bill = {"state": "trial", "available": True, "trial_credit_remaining_usd": "4.99998", "running_count": 0, "running_limit": 50, "retained_count": 0}
+    bills = iter([pre_bill, step_bill, step_bill, step_bill, post_bill])
 
     monkeypatch.setattr(rfp, "create_runner", lambda mode: FakeLiveRunner())
     monkeypatch.setattr(rfp, "query_usage_overview", lambda key, url=None: next(bills))
+    monkeypatch.setattr(rfp, "list_active_computers", lambda key, url=None: [])
     monkeypatch.setattr(rfp, "verify_computer_absent", lambda key, cid, url=None: (True, None))
 
     doc = await rfp.run_failure_policy_demo(policy="fresh", mode="celesto", confirm_live=True)
@@ -676,10 +678,12 @@ async def test_failure_policy_live_verifies_deletion_and_billing_delta(monkeypat
     assert len(doc["provisioned_sandboxes"]) == 2
     assert all(cid and cid.startswith("cmp_fake_") for cid in doc["computer_ids"].values())
     assert doc["billing_evidence"]["provider_reported_deduction_exact_usd"] == "0.00002"
+    assert len(doc["spend_control"]["periodic_checks"]) == 3
+    assert doc["verification_checks"]["within_budget_threshold"] is True
     assert all(v["verified_absent"] for v in doc["deletion_verification"].values())
 
     # Negative case: provider reports lingering computer after cleanup
-    bills2 = iter([pre_bill, post_bill])
+    bills2 = iter([pre_bill, step_bill, step_bill, step_bill, post_bill])
     monkeypatch.setattr(rfp, "query_usage_overview", lambda key, url=None: next(bills2))
     monkeypatch.setattr(rfp, "verify_computer_absent", lambda key, cid, url=None: (False, "Computer still listed"))
 
@@ -991,11 +995,19 @@ async def test_workflow_posix_steps_no_python3_and_rollback_integrity(tmp_path):
                 # Re-verify checkpoint exists before rollback restore
                 assert (ws_bak / "app.py").exists()
                 shutil.copytree(ws_bak, ws_src, dirs_exist_ok=True)
+                restored_digest = hashlib.sha256(ws_app.read_bytes()).hexdigest()
                 # Then apply the rollback fallback _b64_write_cmd already decoded above!
                 if "printf '%s' '" in command and "| base64 -d >" in command:
                     b64_tok = command.split("printf '%s' '", 1)[1].split("' | base64 -d > ", 1)[0]
                     ws_app.write_bytes(base64.b64decode(b64_tok))
-                return ExecutionResult("ROLLBACK_REMEDIATION_APPLIED\n", "posix-sim", 0)
+                post_digest = hashlib.sha256(ws_app.read_bytes()).hexdigest()
+                return ExecutionResult(
+                    f"RESTORE_START\n{restored_digest}  /workspace/src/app.py\nRESTORE_END\n"
+                    f"POST_ROLLBACK_START\n{post_digest}  /workspace/src/app.py\nPOST_ROLLBACK_END\n"
+                    "ROLLBACK_REMEDIATION_APPLIED\n",
+                    "posix-sim",
+                    0,
+                )
 
             if "mkdir -p /workspace/src /workspace/reports" in command:
                 for sub in ("src", "reports", "backup", "dist"):
@@ -1003,7 +1015,14 @@ async def test_workflow_posix_steps_no_python3_and_rollback_integrity(tmp_path):
                 return ExecutionResult("WORKSPACE_READY\n", "posix-sim", 0)
 
             if "uname -a" in command and "df -h /workspace" in command:
-                return ExecutionResult("Linux celesto 7.3.0 x86_64 GNU/Linux\nUbuntu 24.04.5 LTS\n", "posix-sim", 0)
+                util_lines = "\n".join(
+                    f"UTIL_OK:{u}" for u in ("sh", "base64", "printf", "mkdir", "cp", "grep", "sha256sum", "tar", "df")
+                )
+                return ExecutionResult(
+                    f"Linux celesto 7.3.0 x86_64 GNU/Linux\nUbuntu 24.04.5 LTS\n{util_lines}\n",
+                    "posix-sim",
+                    0,
+                )
 
             if "INSECURE_DEBUG_FLAG" in command and "grep" in command:
                 text = ws_app.read_text(encoding="utf-8")
@@ -1032,7 +1051,8 @@ async def test_workflow_posix_steps_no_python3_and_rollback_integrity(tmp_path):
 
             if "sha256sum /workspace/src/app.py" in command:
                 digest = hashlib.sha256(ws_app.read_bytes()).hexdigest()
-                return ExecutionResult(f"{digest}  /workspace/src/app.py\n", "posix-sim", 0)
+                prefix = "AUDIT_JSON_VALID\n" if "AUDIT_JSON_VALID" in command else ""
+                return ExecutionResult(f"{prefix}{digest}  /workspace/src/app.py\n", "posix-sim", 0)
 
             if "tar -czf /workspace/dist/verified-artifact.tar.gz -C /workspace src reports" in command:
                 tgz = self._guest_path(sandbox_name, "/workspace/dist/verified-artifact.tar.gz")
@@ -1047,7 +1067,11 @@ async def test_workflow_posix_steps_no_python3_and_rollback_integrity(tmp_path):
                     tf.add(ws_root / "src", arcname="src", filter=_strip_owner)
                     tf.add(ws_root / "reports", arcname="reports", filter=_strip_owner)
                 digest = hashlib.sha256(tgz.read_bytes()).hexdigest()
-                return ExecutionResult(f"{digest}  /workspace/dist/verified-artifact.tar.gz\n", "posix-sim", 0)
+                return ExecutionResult(
+                    f"src/app.py\nreports/audit-report.json\n{digest}  /workspace/dist/verified-artifact.tar.gz\n",
+                    "posix-sim",
+                    0,
+                )
 
             return ExecutionResult("OK\n", "posix-sim", 0)
 
@@ -1071,8 +1095,16 @@ async def test_workflow_posix_steps_no_python3_and_rollback_integrity(tmp_path):
     res = await agent.run()
     assert res["status"] == "succeeded"
     assert res["steps_completed"] == 10
+    assert res["step7_fault_detected"] is True
     assert res["findings"] == ["INSECURE_DEBUG_FLAG", "HARDCODED_CREDENTIAL"]
+    assert res["baseline_checksum"] == res["restored_backup_checksum"]
+    assert res["post_rollback_checksum"] == res["final_checksum"]
     assert res["baseline_checksum"] != res["final_checksum"]
+    assert res["rollback_restored_verified"] is True
+    assert res["audit_report_verified"] is True
+    assert res["release_archive_verified"] is True
+    assert len(res["release_archive_sha256"]) == 64
+    assert all(res["utility_checks"][u]["available"] is True for u in ("sh", "base64", "printf", "mkdir", "cp", "grep", "sha256sum", "tar", "df"))
     assert len(res["baseline_checksum"]) == 64 and len(res["final_checksum"]) == 64
     assert all("python3" not in c for c in runner.dispatched_commands)
 
@@ -1111,3 +1143,201 @@ async def test_workflow_posix_steps_no_python3_and_rollback_integrity(tmp_path):
         out2 = await ag2.run()
         assert out2["status"] == "succeeded"
         assert all("python3" not in c for c in r2.dispatched_commands)
+
+
+# ==============================================================================
+# 28-32: Historical Archive Preservation, Budget Caps, Timeouts & Utility Errors
+# ==============================================================================
+
+
+def test_historical_cmp_44b977d445af_archive_preserved_and_non_overwrite(tmp_path):
+    """Verify cmp_44b977d445af historical archive exists and archive helper prevents silent overwrite."""
+    arch_json = Path("reports/historical_failure_cmp_44b977d445af.json")
+    arch_jsonl = Path("reports/historical_failure_cmp_44b977d445af.jsonl")
+    assert arch_json.exists() and arch_jsonl.exists()
+
+    arch_data = json.loads(arch_json.read_text(encoding="utf-8"))
+    assert arch_data["computer_ids"]["sbx-failstep07ro338868"] == "cmp_44b977d445af"
+    assert arch_data["overall_status"] == "FAILED"
+    assert "python3: not found" in arch_data["workflow_error"]
+    assert arch_data["deletion_verification"]["sbx-failstep07ro338868"]["verified_absent"] is True
+    assert arch_data["billing_evidence"]["provider_reported_deduction_exact_usd"] == "0.000045833333333333333333333"
+
+    # Also verify archive helper copies any existing live record before overwrite
+    pol_p = tmp_path / "failure_policy.json"
+    tr_p = tmp_path / "failure_trace.jsonl"
+    pol_p.write_text(json.dumps({
+        "execution_mode": "live_celesto_cloud",
+        "computer_ids": {"sbx-abc123456": "cmp_testpreserve"},
+    }), encoding="utf-8")
+    tr_p.write_text('{"step": 1}\n', encoding="utf-8")
+
+    rfp.archive_existing_live_evidence_if_needed(pol_p, tr_p)
+    assert (tmp_path / "historical_failure_cmp_testpreserve.json").exists()
+    assert (tmp_path / "historical_failure_cmp_testpreserve.jsonl").exists()
+
+
+@pytest.mark.asyncio
+async def test_failure_policy_refuses_invalid_safeguards_and_enforces_decimal_budget(monkeypatch, tmp_path):
+    """Refuse invalid budget/timeouts/active VMs pre-run, enforce Decimal $0.01 threshold, and handle billing API errors."""
+    monkeypatch.setenv("CELESTO_API_KEY", "test-live-key")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'rfp_budget.db'}")
+    runner_calls = {"n": 0}
+
+    def fail_runner(*args, **kwargs):
+        runner_calls["n"] += 1
+        raise AssertionError("create_runner must not run when safeguard preflight rejects")
+
+    monkeypatch.setattr(rfp, "create_runner", fail_runner)
+
+    for bad_budget in (0, -0.01, "NaN", "Infinity"):
+        with pytest.raises(ProviderVerificationError):
+            await rfp.run_failure_policy_demo(policy="rollback", mode="celesto", confirm_live=True, max_spend_usd=bad_budget)
+
+    with pytest.raises(ValueError, match="workflow_timeout_s"):
+        await rfp.run_failure_policy_demo(policy="rollback", mode="celesto", confirm_live=True, workflow_timeout_s=0)
+
+    with pytest.raises(ValueError, match="command_timeout_s"):
+        await rfp.run_failure_policy_demo(policy="rollback", mode="celesto", confirm_live=True, command_timeout_s=0)
+
+    # Non-zero running_count or active computers must refuse before launch
+    monkeypatch.setattr(rfp, "query_usage_overview", lambda k, u=None: {"available": True, "trial_credit_remaining_usd": "4.99", "running_count": 1, "running_limit": 50, "retained_count": 0})
+    with pytest.raises(ProviderVerificationError, match="running_count=1"):
+        await rfp.run_failure_policy_demo(policy="rollback", mode="celesto", confirm_live=True)
+
+    monkeypatch.setattr(rfp, "query_usage_overview", lambda k, u=None: {"available": True, "trial_credit_remaining_usd": "4.99", "running_count": 0, "running_limit": 50, "retained_count": 0})
+    monkeypatch.setattr(rfp, "list_active_computers", lambda k, u=None: [{"id": "cmp_lingering"}])
+    with pytest.raises(ProviderVerificationError, match="existing active computer"):
+        await rfp.run_failure_policy_demo(policy="rollback", mode="celesto", confirm_live=True)
+    assert runner_calls["n"] == 0
+
+    # Periodic Decimal budget threshold exceeded mid-workflow (4.9993875 -> 4.9893875 = exactly 0.0100000 >= 0.01)
+    class FakeLiveRunner(MockCelestoRunner):
+        def _ensure_mock_computer(self, sandbox_name: str):
+            c = super()._ensure_mock_computer(sandbox_name)
+            c.id = "cmp_budgetstop1"
+            self._computer_ids[sandbox_name] = c.id
+            return c
+
+    balances = iter([
+        {"available": True, "trial_credit_remaining_usd": "4.9993875", "running_count": 0, "running_limit": 50, "retained_count": 0},
+        {"available": True, "trial_credit_remaining_usd": "4.9893875", "running_count": 0, "running_limit": 50, "retained_count": 0},
+        {"available": True, "trial_credit_remaining_usd": "4.9893875", "running_count": 0, "running_limit": 50, "retained_count": 0},
+    ])
+    live_runner = FakeLiveRunner()
+    monkeypatch.setattr(rfp, "create_runner", lambda m: live_runner)
+    monkeypatch.setattr(rfp, "query_usage_overview", lambda k, u=None: next(balances))
+    monkeypatch.setattr(rfp, "list_active_computers", lambda k, u=None: [])
+    monkeypatch.setattr(rfp, "verify_computer_absent", lambda k, cid, u=None: (True, None))
+
+    with pytest.raises(RuntimeError, match="within_budget_threshold"):
+        await rfp.run_failure_policy_demo(policy="rollback", mode="celesto", confirm_live=True, max_spend_usd=0.01)
+
+    disk = json.loads(rfp.POLICY_PATH.read_text(encoding="utf-8"))
+    assert disk["overall_status"] == "FAILED"
+    assert disk["spend_control"]["budget_threshold_exceeded"] is True
+    assert disk["verification_checks"]["within_budget_threshold"] is False
+    assert disk["verification_checks"]["all_cleanups_succeeded"] is True
+    assert disk["billing_evidence"]["provider_reported_deduction_exact_usd"] == "0.0100000"
+
+    # Billing API failure during periodic check triggers cleanup and billing_verified=False
+    call_n = {"i": 0}
+    def fail_on_second_billing(k, u=None):
+        call_n["i"] += 1
+        if call_n["i"] == 1:
+            return {"available": True, "trial_credit_remaining_usd": "4.999", "running_count": 0, "running_limit": 50, "retained_count": 0}
+        raise ProviderVerificationError("Billing API 503")
+
+    monkeypatch.setattr(rfp, "query_usage_overview", fail_on_second_billing)
+    with pytest.raises(RuntimeError, match="billing_verified"):
+        await rfp.run_failure_policy_demo(policy="rollback", mode="celesto", confirm_live=True, max_spend_usd=0.01)
+    disk2 = json.loads(rfp.POLICY_PATH.read_text(encoding="utf-8"))
+    assert disk2["verification_checks"]["billing_verified"] is False
+    assert disk2["verification_checks"]["all_cleanups_succeeded"] is True
+
+
+@pytest.mark.asyncio
+async def test_failure_policy_timeouts_and_cleanup_guarantee(monkeypatch, tmp_path):
+    """Per-command and overall workflow timeouts both trigger sandbox deletion and record failure cleanly."""
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'rfp_to.db'}")
+    deleted_calls: list[str] = []
+
+    class SlowMockRunner(MockCelestoRunner):
+        async def run(self, command: str, timeout_seconds: int, network: str, sandbox_name: str = "sbx-default001"):
+            self._ensure_mock_computer(sandbox_name)
+            await asyncio.sleep(0.3)
+            return await super().run(command, timeout_seconds, network, sandbox_name)
+
+        def delete(self, sandbox_name: str) -> bool:
+            deleted_calls.append(sandbox_name)
+            return super().delete(sandbox_name)
+
+    monkeypatch.setattr(rfp, "create_runner", lambda m: SlowMockRunner())
+
+    # Overall workflow timeout < step sleep triggers CancelledError cleanup
+    with pytest.raises(RuntimeError, match="workflow_succeeded"):
+        await rfp.run_failure_policy_demo(
+            policy="rollback",
+            mode="mock",
+            workflow_timeout_s=0.05,
+            command_timeout_s=5,
+        )
+    assert len(deleted_calls) == 1
+    disk = json.loads(rfp.POLICY_PATH.read_text(encoding="utf-8"))
+    assert disk["resulting_state"] == "timed_out"
+    assert disk["verification_checks"]["all_cleanups_succeeded"] is True
+
+
+@pytest.mark.asyncio
+async def test_workflow_missing_guest_utility_and_single_sandbox_enforcement(monkeypatch, tmp_path):
+    """Missing guest utility in Step 3 fails explicitly; rogue second sandbox fails single_sandbox_enforced."""
+    from api.sandbox import ExecutionResult, SandboxRunner
+
+    class MissingUtilRunner(SandboxRunner):
+        def __init__(self):
+            self.deleted: list[str] = []
+            self._active: set[str] = set()
+
+        def get_computer(self, sbx):
+            return {"id": f"sim-{sbx}"} if sbx in self._active else None
+
+        def delete(self, sbx):
+            self._active.discard(sbx)
+            self.deleted.append(sbx)
+            return True
+
+        async def run(self, command, timeout_seconds, network, sandbox_name="sbx-default001"):
+            self._active.add(sandbox_name)
+            if "UTIL_MISSING:" in command:
+                return ExecutionResult("Linux\nUTIL_OK:sh\nUTIL_MISSING:sha256sum\n", "sim", 0)
+            return ExecutionResult("WORKSPACE_READY\n", "sim", 0)
+
+    ledger = RunLedger(f"sqlite:///{tmp_path / 'miss_util.db'}")
+    ledger.create("run-miss-01", "sbx-missutil01", "p1", "created", "celesto_sandbox")
+    runner = MissingUtilRunner()
+    agent = AutonomousRemediationAgent(
+        runner=runner,
+        ledger=ledger,
+        sandbox_name="sbx-missutil01",
+        run_id="run-miss-01",
+        recovery_policy="rollback",
+    )
+    with pytest.raises(SandboxError, match="Required guest POSIX utility missing.*sha256sum"):
+        await agent.run()
+    assert runner.deleted == ["sbx-missutil01"]
+
+    # Rogue second sandbox detection when rollback should strictly use 1 sandbox
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'rfp_single.db'}")
+    monkeypatch.setattr(rfp, "create_runner", lambda m: MockCelestoRunner())
+
+    orig_run = AutonomousRemediationAgent.run
+    async def rogue_extra_sandbox(self):
+        self.provisioned_sandboxes.append("sbx-roguesecond99")
+        return await orig_run(self)
+
+    monkeypatch.setattr(AutonomousRemediationAgent, "run", rogue_extra_sandbox)
+    with pytest.raises(RuntimeError, match="single_sandbox_enforced"):
+        await rfp.run_failure_policy_demo(policy="rollback", mode="mock", enforce_single_sandbox=True)
+    disk = json.loads(rfp.POLICY_PATH.read_text(encoding="utf-8"))
+    assert disk["verification_checks"]["single_sandbox_enforced"] is False
+    assert disk["overall_status"] == "FAILED"

@@ -1,0 +1,236 @@
+{
+  "schema_version": "1.2.0",
+  "generated_at": "2026-12-15T17:16:21.501603+00:00",
+  "execution_mode": "live_celesto_cloud",
+  "status": "failed",
+  "disclaimer": "LIVE EXECUTION: Generated via genuine Celesto Cloud Micro computer(s).",
+  "policy": "rollback",
+  "selected_policy": "rollback",
+  "total_steps": 10,
+  "failed_step": 7,
+  "trace_path": "reports/failure_trace.jsonl",
+  "provisioned_sandboxes": [
+    "sbx-failstep07ro4961d4d7"
+  ],
+  "computer_ids": {
+    "sbx-failstep07ro4961d4d7": "cmp_c924a0e55a39"
+  },
+  "cleanup_results": {
+    "sbx-failstep07ro4961d4d7": {
+      "deleted": true,
+      "error": null
+    }
+  },
+  "deletion_verification": {
+    "sbx-failstep07ro4961d4d7": {
+      "computer_id": "cmp_c924a0e55a39",
+      "verified_absent": true,
+      "error": null
+    }
+  },
+  "step_statuses": [
+    {
+      "step": 1,
+      "name": "INITIALIZE_WORKSPACE",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:16:01.553827+00:00",
+      "completed_at": "2026-12-15T17:16:10.935116+00:00",
+      "error": null
+    },
+    {
+      "step": 2,
+      "name": "DEPLOY_CANARY_ARTIFACT",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:16:10.936129+00:00",
+      "completed_at": "2026-12-15T17:16:12.212947+00:00",
+      "error": null
+    },
+    {
+      "step": 3,
+      "name": "INSPECT_ENVIRONMENT",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:16:12.214969+00:00",
+      "completed_at": "2026-12-15T17:16:12.835914+00:00",
+      "error": null
+    },
+    {
+      "step": 4,
+      "name": "VULNERABILITY_SCAN",
+      "status": "succeeded",
+      "started_at": "2026-12-15T17:16:12.837520+00:00",
+      "completed_at": "2026-12-15T17:16:13.888983+00:00",
+      "error": null
+    }
+  ],
+  "utility_checks": {
+    "sh": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "base64": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "printf": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "mkdir": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "cp": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "grep": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "sha256sum": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "tar": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    },
+    "df": {
+      "available": true,
+      "evidence": "live_or_posix_probe"
+    }
+  },
+  "injected_step7_failure": {
+    "fault_injected_at_step": 7,
+    "detected": false
+  },
+  "checksums": {
+    "baseline_checksum": "fd9329eb4bbce88dc9f5ab9a51f5fffb591ccaf0de7e0ff2317a1c321b7930de",
+    "restored_backup_checksum": null,
+    "post_rollback_checksum": null,
+    "final_checksum": null,
+    "rollback_restored_verified": null
+  },
+  "workflow_continuation": {
+    "continued_through_steps_8_to_10": false,
+    "audit_report_verified": null,
+    "release_archive_verified": null,
+    "release_archive_sha256": null
+  },
+  "spend_control": {
+    "max_spend_usd": "0.01",
+    "workflow_timeout_seconds": 240.0,
+    "command_timeout_seconds": 30,
+    "periodic_checks": [
+      {
+        "step": 4,
+        "step_name": "VULNERABILITY_SCAN",
+        "ts": "2026-12-15T17:16:15.715031+00:00",
+        "credit_remaining_usd": "4.999358333333333333333333333",
+        "cumulative_deduction_exact_usd": "0.000029166666666666666666667",
+        "retained_count": 1
+      }
+    ],
+    "budget_threshold_exceeded": false,
+    "within_budget_threshold": true,
+    "client_threshold_limitation": "Client-side --max-spend-usd and periodic /v1/billing/usage-overview checks are a best-effort stopping threshold ONLY and NOT a provider-enforced spending cap. Celesto Cloud may lag metric aggregation slightly or continue accruing charges if sandbox deletion fails on the provider side."
+  },
+  "prior_historical_failure": {
+    "computer_id": "cmp_44b977d445af",
+    "sandbox_name": "sbx-failstep07ro338868",
+    "status": "FAILED",
+    "failed_at_step": 2,
+    "reason": "python3: not found in scratch image prior to POSIX refactor",
+    "archive_report_path": "reports/historical_failure_cmp_44b977d445af.json",
+    "archive_trace_path": "reports/historical_failure_cmp_44b977d445af.jsonl"
+  },
+  "verification_checks": {
+    "workflow_succeeded": false,
+    "single_sandbox_enforced": true,
+    "all_cleanups_succeeded": true,
+    "all_deletions_verified": true,
+    "billing_verified": true,
+    "within_budget_threshold": true
+  },
+  "overall_status": "FAILED",
+  "recovery_action": "Restored workspace from pre-remediation Step 6 checkpoint and applied verified fallback patch.",
+  "recovery_succeeded": false,
+  "resulting_state": "failed",
+  "workflow_error": "Unexpected retained_count=1 observed at Step 4.",
+  "evidence_references": [
+    "reports/failure_trace.jsonl",
+    "reports/failure-policy.md",
+    "reports/historical_failure_cmp_44b977d445af.json",
+    "reports/historical_failure_cmp_44b977d445af.jsonl",
+    "agent/workflow.py",
+    "scripts/run_failure_policy.py"
+  ],
+  "limitations": [
+    "Live Step-7 fault was deliberately injected at workflow step 7 to validate provider recovery and cleanup.",
+    "Client-side --max-spend-usd and periodic /v1/billing/usage-overview checks are a best-effort stopping threshold ONLY and NOT a provider-enforced spending cap. Celesto Cloud may lag metric aggregation slightly or continue accruing charges if sandbox deletion fails on the provider side."
+  ],
+  "rationale": "Rollback was selected because in a multi-step code remediation pipeline, modifying guest files in-place risks leaving the workspace in a corrupted, half-applied state if a patch fails mid-flight. Reverting to the verified Step-6 backup provides guaranteed idempotency without the higher latency and USD cost of provisioning an entirely fresh microVM from scratch, while ensuring that subsequent verification steps test a clean, deterministic baseline.",
+  "billing_evidence": {
+    "billing_pre_raw": {
+      "available": true,
+      "state": "trial",
+      "trial_credit_remaining_usd": "4.9993875",
+      "prepaid_credit_remaining_usd": null,
+      "promotional_credit_remaining_usd": null,
+      "promotional_credit_expires_at": null,
+      "micro_small_promotional_credit_remaining_usd": null,
+      "micro_small_promotional_credit_expires_at": null,
+      "up_to_standard_promotional_credit_remaining_usd": null,
+      "up_to_standard_promotional_credit_expires_at": null,
+      "trial_expires_at": "2027-01-12T08:40:11.292000Z",
+      "running_count": 0,
+      "running_limit": 50,
+      "retained_count": 0,
+      "month_started_at": "2026-12-01T00:00:00Z",
+      "month_to_date_estimated_cost_usd": "0.0006125",
+      "usage_by_size": [
+        {
+          "size_id": "micro",
+          "checkpointed_seconds": 147,
+          "estimated_cost_usd": "0.0006125"
+        }
+      ],
+      "checkpointed_seconds": 147
+    },
+    "billing_post_raw": {
+      "available": true,
+      "state": "trial",
+      "trial_credit_remaining_usd": "4.999354166666666666666666667",
+      "prepaid_credit_remaining_usd": null,
+      "promotional_credit_remaining_usd": null,
+      "promotional_credit_expires_at": null,
+      "micro_small_promotional_credit_remaining_usd": null,
+      "micro_small_promotional_credit_expires_at": null,
+      "up_to_standard_promotional_credit_remaining_usd": null,
+      "up_to_standard_promotional_credit_expires_at": null,
+      "trial_expires_at": "2027-01-12T08:40:11.292000Z",
+      "running_count": 0,
+      "running_limit": 50,
+      "retained_count": 0,
+      "month_started_at": "2026-12-01T00:00:00Z",
+      "month_to_date_estimated_cost_usd": "0.0006125",
+      "usage_by_size": [
+        {
+          "size_id": "micro",
+          "checkpointed_seconds": 147,
+          "estimated_cost_usd": "0.0006125"
+        }
+      ],
+      "checkpointed_seconds": 147
+    },
+    "promotional_balance_pre_usd": "4.9993875",
+    "promotional_balance_post_usd": "4.999354166666666666666666667",
+    "auto_top_up_api_observation": "unavailable_in_usage_overview_api",
+    "provider_reported_deduction_usd": 3.3333333333333335e-05,
+    "provider_reported_deduction_exact_usd": "0.000033333333333333333333333",
+    "provider_reported_checkpointed_seconds_pre": 147,
+    "provider_reported_checkpointed_seconds_post": 147,
+    "provider_reported_checkpointed_seconds_delta": 0,
+    "billing_evidence_note": "provider_reported_deduction_usd is authoritative from trial_credit_remaining_usd delta. Raw non-sensitive fields from /v1/billing/usage-overview are preserved verbatim; absent fields are recorded as 'unavailable' without inference."
+  }
+}
