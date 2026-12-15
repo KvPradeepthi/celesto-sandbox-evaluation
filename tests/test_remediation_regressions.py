@@ -480,17 +480,20 @@ async def test_fresh_recovery_provisions_distinct_sandbox_and_cleans_both(tmp_pa
 
 
 def test_safe_b64_json_report_writing_handles_quotes_and_metacharacters():
-    """Verify _b64_write_cmd avoids single-quote/dollar/backtick shell injection and round-trips."""
+    """Verify _b64_write_cmd uses portable POSIX base64 -d (no python3) and avoids shell injection."""
     payload = json.dumps({
         "msg": "It's $HOME `uname` \"quoted\" && rm -rf /",
         "findings": ["'r' as f", "O'Reilly"],
     })
     cmd = _b64_write_cmd("/workspace/reports/audit-report.json", payload)
+    assert "python3" not in cmd
+    assert "mkdir -p " in cmd
+    assert "base64 -d" in cmd
     # No raw single-quoted payload text should appear in the command
     assert "O'Reilly" not in cmd
     assert "$HOME" not in cmd
     # Extract base64 token and verify lossless decode
-    b64_token = cmd.split("base64.b64decode('")[1].split("')")[0]
+    b64_token = cmd.split("printf '%s' '")[1].split("' | base64 -d")[0]
     assert base64.b64decode(b64_token).decode("utf-8") == payload
 
 
@@ -842,3 +845,269 @@ def test_compose_port_mappings_and_internal_postgres_url():
     assert "API_PORT=8080" in env_example
     assert "POSTGRES_PORT=5432" in env_example
     assert "DATABASE_URL=postgresql://ledger:ledger@ledger:5432/ledger" in env_example
+
+
+@pytest.mark.asyncio
+async def test_reliability_preflight_rejects_nonzero_retained_count(monkeypatch):
+    """Live reliability must refuse to start if retained_count > 0 before provisioning."""
+    monkeypatch.setenv("CELESTO_API_KEY", "test-live-key")
+    monkeypatch.setattr(
+        rre,
+        "fetch_celesto_usage_overview",
+        lambda key, url=None: {
+            "state": "trial",
+            "available": True,
+            "trial_credit_remaining_usd": "5.0",
+            "running_count": 0,
+            "running_limit": 50,
+            "retained_count": 1,
+        },
+    )
+
+    def fail_create_runner(*args, **kwargs):
+        raise AssertionError("create_runner must not be called when retained_count > 0")
+
+    monkeypatch.setattr(rre, "create_runner", fail_create_runner)
+
+    with pytest.raises(ProviderVerificationError, match="retained_count=1"):
+        await rre.run_reliability_evaluation(run_count=5, mode="celesto", confirm_live=True)
+
+
+@pytest.mark.asyncio
+async def test_reliability_spend_and_retention_circuit_breakers(monkeypatch):
+    """Sequential live reliability halts immediately when spend >= max_spend_usd or resources linger."""
+    monkeypatch.setenv("CELESTO_API_KEY", "test-live-key")
+
+    class FakeLiveRunner(MockCelestoRunner):
+        def _ensure_mock_computer(self, sandbox_name: str):
+            comp = super()._ensure_mock_computer(sandbox_name)
+            comp.id = f"cmp_fake_{sandbox_name[-6:]}"
+            self._computer_ids[sandbox_name] = comp.id
+            return comp
+
+    # 1. Spend circuit breaker stops after run 2 out of 5 when cumulative spend reaches $0.50
+    balances = iter([
+        {"state": "trial", "available": True, "trial_credit_remaining_usd": "5.00", "running_count": 0, "running_limit": 50, "retained_count": 0},
+        {"state": "trial", "available": True, "trial_credit_remaining_usd": "5.00", "running_count": 0, "running_limit": 50, "retained_count": 0},
+        {"state": "trial", "available": True, "trial_credit_remaining_usd": "4.75", "running_count": 0, "running_limit": 50, "retained_count": 0},
+        {"state": "trial", "available": True, "trial_credit_remaining_usd": "4.75", "running_count": 0, "running_limit": 50, "retained_count": 0},
+        {"state": "trial", "available": True, "trial_credit_remaining_usd": "4.45", "running_count": 0, "running_limit": 50, "retained_count": 0},
+        {"state": "trial", "available": True, "trial_credit_remaining_usd": "4.45", "running_count": 0, "running_limit": 50, "retained_count": 0},
+    ])
+    monkeypatch.setattr(rre, "create_runner", lambda mode: FakeLiveRunner())
+    monkeypatch.setattr(rre, "fetch_celesto_usage_overview", lambda key, url=None: next(balances))
+    monkeypatch.setattr(rre, "list_active_computers", lambda key, url=None: [])
+
+    report = await rre.run_reliability_evaluation(
+        run_count=5, mode="celesto", confirm_live=True, max_spend_usd=0.50
+    )
+    assert report["status"] == "stopped_early"
+    assert report["circuit_breaker_triggered"] is True
+    assert "Spend circuit breaker reached" in report["circuit_breaker_reason"]
+    assert report["run_count"] == 2
+    assert len(report["runs"]) == 2
+    assert abs(report["total_cost_usd"] - 0.55) < 1e-9
+
+    # 2. Retention circuit breaker stops after run 1 if retained_count > 0
+    retained_balances = iter([
+        {"state": "trial", "available": True, "trial_credit_remaining_usd": "5.00", "running_count": 0, "running_limit": 50, "retained_count": 0},
+        {"state": "trial", "available": True, "trial_credit_remaining_usd": "5.00", "running_count": 0, "running_limit": 50, "retained_count": 0},
+        {"state": "trial", "available": True, "trial_credit_remaining_usd": "4.99", "running_count": 0, "running_limit": 50, "retained_count": 1},
+        {"state": "trial", "available": True, "trial_credit_remaining_usd": "4.99", "running_count": 0, "running_limit": 50, "retained_count": 1},
+    ])
+    monkeypatch.setattr(rre, "fetch_celesto_usage_overview", lambda key, url=None: next(retained_balances))
+
+    report_ret = await rre.run_reliability_evaluation(
+        run_count=5, mode="celesto", confirm_live=True, max_spend_usd=1.00
+    )
+    assert report_ret["status"] == "stopped_early"
+    assert report_ret["circuit_breaker_triggered"] is True
+    assert "retained_count=1" in report_ret["circuit_breaker_reason"]
+    assert report_ret["run_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_workflow_posix_steps_no_python3_and_rollback_integrity(tmp_path):
+    """Verify 10-step workflow + rollback/resume/fresh use zero python3 and pass full POSIX semantics."""
+    import hashlib
+    import re
+    import shutil
+    import tarfile
+
+    from api.callbacks import SafetyGuard
+    from api.sandbox import ExecutionResult, SandboxRunner
+
+    class PosixScratchSimulatorRunner(SandboxRunner):
+        """Stateful tmp_path POSIX simulator enforcing python3 absence (like Celesto scratch)."""
+
+        def __init__(self, root_dir: Path) -> None:
+            self.root_dir = root_dir
+            self.safety_guard = SafetyGuard(log_file_path=root_dir / "cmds.jsonl")
+            self.dispatched_commands: list[str] = []
+            self._active: set[str] = set()
+
+        def _guest_path(self, sandbox_name: str, guest_abs: str) -> Path:
+            rel = guest_abs.lstrip("/")
+            return self.root_dir / "guests" / sandbox_name / rel
+
+        def get_computer(self, sandbox_name: str):
+            return {"id": f"sim-{sandbox_name}"} if sandbox_name in self._active else None
+
+        def get_computer_id(self, sandbox_name: str) -> str | None:
+            return f"sim-{sandbox_name}"
+
+        def delete(self, sandbox_name: str) -> bool:
+            existed = sandbox_name in self._active
+            self._active.discard(sandbox_name)
+            return existed
+
+        async def run(self, command: str, timeout_seconds: int, network: str, sandbox_name: str = "sbx-default001") -> ExecutionResult:
+            self.safety_guard.inspect_and_audit(command, sandbox_name=sandbox_name)
+            self._active.add(sandbox_name)
+            self.dispatched_commands.append(command)
+
+            # Strictly fail if python3 ever appears, mirroring real Celesto scratch image
+            if re.search(r"\bpython3\b", command):
+                raise SandboxError("sandbox command exited with status 127: /bin/sh: 1: python3: not found")
+
+            ws_src = self._guest_path(sandbox_name, "/workspace/src")
+            ws_app = self._guest_path(sandbox_name, "/workspace/src/app.py")
+            ws_bak = self._guest_path(sandbox_name, "/workspace/backup/pre_remediation_v1")
+
+            # Handle base64 file write commands generated by _b64_write_cmd
+            if "printf '%s' '" in command and "| base64 -d >" in command:
+                b64_tok = command.split("printf '%s' '", 1)[1].split("' | base64 -d > ", 1)[0]
+                dest_raw = command.split("| base64 -d > ", 1)[1].split(" && ", 1)[0].strip().strip("'")
+                dest = self._guest_path(sandbox_name, dest_raw)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(base64.b64decode(b64_tok))
+
+            if "cp -rf /workspace/src/. /workspace/backup/pre_remediation_v1/" in command:
+                ws_bak.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(ws_src, ws_bak, dirs_exist_ok=True)
+                return ExecutionResult("CHECKPOINT_SAVED\n", "posix-sim", 0)
+
+            if "cp -rf /workspace/backup/pre_remediation_v1/. /workspace/src/" in command:
+                # Re-verify checkpoint exists before rollback restore
+                assert (ws_bak / "app.py").exists()
+                shutil.copytree(ws_bak, ws_src, dirs_exist_ok=True)
+                # Then apply the rollback fallback _b64_write_cmd already decoded above!
+                if "printf '%s' '" in command and "| base64 -d >" in command:
+                    b64_tok = command.split("printf '%s' '", 1)[1].split("' | base64 -d > ", 1)[0]
+                    ws_app.write_bytes(base64.b64decode(b64_tok))
+                return ExecutionResult("ROLLBACK_REMEDIATION_APPLIED\n", "posix-sim", 0)
+
+            if "mkdir -p /workspace/src /workspace/reports" in command:
+                for sub in ("src", "reports", "backup", "dist"):
+                    self._guest_path(sandbox_name, f"/workspace/{sub}").mkdir(parents=True, exist_ok=True)
+                return ExecutionResult("WORKSPACE_READY\n", "posix-sim", 0)
+
+            if "uname -a" in command and "df -h /workspace" in command:
+                return ExecutionResult("Linux celesto 7.3.0 x86_64 GNU/Linux\nUbuntu 24.04.5 LTS\n", "posix-sim", 0)
+
+            if "INSECURE_DEBUG_FLAG" in command and "grep" in command:
+                text = ws_app.read_text(encoding="utf-8")
+                found = []
+                if "DEBUG = True" in text:
+                    found.append("INSECURE_DEBUG_FLAG")
+                if re.search(r"API_KEY\s*=\s*['\"].+['\"]", text):
+                    found.append("HARDCODED_CREDENTIAL")
+                return ExecutionResult((",".join(found) if found else "CLEAN") + "\n", "posix-sim", 0)
+
+            if command.startswith("echo 'STRATEGY:"):
+                return ExecutionResult(command.split("echo '", 1)[1].rstrip("'") + "\n", "posix-sim", 0)
+
+            if "INTEGRITY_VERIFIED_SUCCESS" in command:
+                text = ws_app.read_text(encoding="utf-8")
+                ok = (
+                    ws_app.is_file()
+                    and "DEBUG = False" in text
+                    and "DEBUG = True" not in text
+                    and "insecure_plaintext_key_123" not in text
+                    and 'return "SERVICE_OK"' in text
+                )
+                if not ok:
+                    raise SandboxError("Integrity verification grep assertion failed")
+                return ExecutionResult("INTEGRITY_VERIFIED_SUCCESS\n", "posix-sim", 0)
+
+            if "sha256sum /workspace/src/app.py" in command:
+                digest = hashlib.sha256(ws_app.read_bytes()).hexdigest()
+                return ExecutionResult(f"{digest}  /workspace/src/app.py\n", "posix-sim", 0)
+
+            if "tar -czf /workspace/dist/verified-artifact.tar.gz -C /workspace src reports" in command:
+                tgz = self._guest_path(sandbox_name, "/workspace/dist/verified-artifact.tar.gz")
+                tgz.parent.mkdir(parents=True, exist_ok=True)
+                ws_root = self._guest_path(sandbox_name, "/workspace")
+                def _strip_owner(tarinfo):
+                    tarinfo.uname = "root"
+                    tarinfo.gname = "root"
+                    return tarinfo
+
+                with tarfile.open(tgz, "w:gz") as tf:
+                    tf.add(ws_root / "src", arcname="src", filter=_strip_owner)
+                    tf.add(ws_root / "reports", arcname="reports", filter=_strip_owner)
+                digest = hashlib.sha256(tgz.read_bytes()).hexdigest()
+                return ExecutionResult(f"{digest}  /workspace/dist/verified-artifact.tar.gz\n", "posix-sim", 0)
+
+            return ExecutionResult("OK\n", "posix-sim", 0)
+
+    # Execute Step-7 rollback workflow in simulated python3-less scratch guest
+    ledger = RunLedger(f"sqlite:///{tmp_path / 'posix_wf.db'}")
+    runner = PosixScratchSimulatorRunner(tmp_path)
+    sbx = "sbx-posixroll01"
+    run_id = "run-posix-rollback01"
+    ledger.create(run_id, sbx, "prob-posix-01", "created", "celesto_sandbox")
+
+    agent = AutonomousRemediationAgent(
+        runner=runner,
+        ledger=ledger,
+        sandbox_name=sbx,
+        run_id=run_id,
+        recovery_policy="rollback",
+        inject_failure_step=7,
+        trace_file_path=tmp_path / "posix_trace.jsonl",
+        execution_mode="mock_simulation",
+    )
+    res = await agent.run()
+    assert res["status"] == "succeeded"
+    assert res["steps_completed"] == 10
+    assert res["findings"] == ["INSECURE_DEBUG_FLAG", "HARDCODED_CREDENTIAL"]
+    assert res["baseline_checksum"] != res["final_checksum"]
+    assert len(res["baseline_checksum"]) == 64 and len(res["final_checksum"]) == 64
+    assert all("python3" not in c for c in runner.dispatched_commands)
+
+    # Verify backup checkpoint retains original DEBUG = True while src/app.py is remediated
+    bak_app = (tmp_path / "guests" / sbx / "workspace/backup/pre_remediation_v1/app.py").read_text(encoding="utf-8")
+    src_app = (tmp_path / "guests" / sbx / "workspace/src/app.py").read_text(encoding="utf-8")
+    assert "DEBUG = True" in bak_app
+    assert "DEBUG = False" in src_app
+    assert "insecure_plaintext_key_123" not in src_app
+
+    # Verify audit JSON and release tarball integrity
+    audit_json = json.loads((tmp_path / "guests" / sbx / "workspace/reports/audit-report.json").read_text(encoding="utf-8"))
+    assert audit_json["recovery_policy"] == "rollback"
+    assert audit_json["remediated_findings"] == ["INSECURE_DEBUG_FLAG", "HARDCODED_CREDENTIAL"]
+
+    tgz_path = tmp_path / "guests" / sbx / "workspace/dist/verified-artifact.tar.gz"
+    with tarfile.open(tgz_path, "r:gz") as tf:
+        names = set(tf.getnames())
+    assert "src/app.py" in names
+    assert "reports/audit-report.json" in names
+
+    # Confirm resume and fresh policies also dispatch zero python3 commands
+    for extra_pol in ("resume", "fresh"):
+        r2 = PosixScratchSimulatorRunner(tmp_path / extra_pol)
+        rid = f"run-posix-{extra_pol}"
+        sname = f"sbx-posix{extra_pol}1"
+        ledger.create(rid, sname, "prob-posix-01", "created", "celesto_sandbox")
+        ag2 = AutonomousRemediationAgent(
+            runner=r2,
+            ledger=ledger,
+            sandbox_name=sname,
+            run_id=rid,
+            recovery_policy=extra_pol,
+            inject_failure_step=7,
+        )
+        out2 = await ag2.run()
+        assert out2["status"] == "succeeded"
+        assert all("python3" not in c for c in r2.dispatched_commands)

@@ -2,7 +2,7 @@
 
 An auditable control plane for running autonomous AI agent operations inside isolated **Celesto microVM sandboxes**, backed by a durable **PostgreSQL 16** run ledger, pre-execution **SafetyGuard** command interception and auditing, a 10-step autonomous remediation workflow with Step-7 recovery, and containment, concurrency, and reliability evaluation harnesses.
 
-- **`live_demo_url`**: `PENDING_GENUINE_RECORDING_AND_HOSTING` *(No video binary is stored in this repository; see [`demo/README.md`](demo/README.md) for the reproducible demo scripts and walkthrough checklist.)*
+- **`live_demo_url`**: *(Supplied separately on the Partnr submission portal; no video binary files or unverified hosted app URLs are committed to this repository. See [`demo/README.md`](demo/README.md) for local reproducible demo scripts.)*
 
 > [!NOTE]
 > **Evidence & Rubric Transparency**: Results below distinguish strictly between verified live Celesto Cloud runs (`live_celesto_cloud`), offline unit/schema tests (`VERIFIED_OFFLINE`), mock simulations (`mock_simulation`), and unexecuted items (`BLOCKED_PENDING_AUTHORIZATION`).
@@ -90,12 +90,13 @@ The repository implements an auditable **FastAPI Control Plane** (`port 8080`) m
 
 1. `INITIALIZE_WORKSPACE` → 2. `DEPLOY_CANARY_ARTIFACT` → 3. `INSPECT_ENVIRONMENT` → 4. `VULNERABILITY_SCAN` → 5. `EVALUATE_FINDINGS` → 6. `CREATE_CHECKPOINT` → 7. `APPLY_REMEDIATION` → 8. `VERIFY_INTEGRITY` → 9. `GENERATE_AUDIT_REPORT` → 10. `FINALIZE_AND_EXPORT`
 
-- **Traceability**: Every step logs `run_id`, `step`, `name`, `execution_mode`, `sandbox_id`/`computer_id` (when tracked), `started_at`, `completed_at`, `ts`, `status`, `input_summary`, `output_summary`, and `error` to `reports/failure_trace.jsonl`. Step-9 JSON writes use base64 encoding (`_b64_write_cmd`) to eliminate shell-quoting bugs.
+- **Traceability**: Every step logs `run_id`, `step`, `name`, `execution_mode`, `sandbox_id`/`computer_id` (when tracked), `started_at`, `completed_at`, `ts`, `status`, `input_summary`, `output_summary`, and `error` to `reports/failure_trace.jsonl`. Guest commands use POSIX `/bin/sh` (`mkdir -p`, `printf '%s' ... | base64 -d`, `grep`, `cp -rf`, `sha256sum`, `tar`) so the workflow does not depend on guest-side `python3`.
+- **Guest Verification Boundary**: `/bin/sh`, `uname`, `cat`, `mkdir -p`, and `echo` were directly observed in live `scratch` Celesto guests; `base64 -d`, `printf`, `cp -rf`, `grep`, `sha256sum`, `tar`, and `df` are verified offline in `PosixScratchSimulatorRunner` (`78` passing offline tests) and have **not** yet been re-executed in a live Celesto sandbox to preserve remaining trial credits.
 - **Step-7 Recovery Policies** (bounded by `max_recovery_attempts = 1`):
-  - `rollback`: Restores Step-6 backup `/workspace/backup/pre_remediation_v1` and applies a verified fallback patch in the same sandbox.
+  - `rollback`: Restores Step-6 backup `/workspace/backup/pre_remediation_v1/.` and applies a verified fallback patch in the same sandbox.
   - `resume`: Retries remediation in-place without discarding workspace context.
   - `fresh`: Explicitly deletes the failed sandbox, creates a replacement sandbox (`^sbx-[a-z0-9]{8,}$`), initializes the workspace, and completes remediation.
-- **Failure & Cleanup Policy**: Failed recoveries persist terminal `failed` ledger state; cleanup errors during workflow failure append to ledger `error` rather than silently disappearing.
+- **Failure & Cleanup Policy**: Live attempt `cmp_44b977d445af` failed cleanly at Step 2 (`python3: not found` in Celesto's minimal `scratch` rootfs before Step 7 was reached), deleted the VM in `finally`, verified absence via `GET /v1/computers`, and preserved that trace in [`reports/failure_policy.json`](reports/failure_policy.json) and [`reports/failure_trace.jsonl`](reports/failure_trace.jsonl). Complete live Step-7 recovery is not claimed.
 
 ---
 
@@ -122,22 +123,25 @@ Separates four verification layers before reporting `overall_status: "PASSED"`:
 
 ## 7. Evaluation Results & Evidence Classification
 
-- **Locally verified**: Docker Desktop Compose stack (`celesto-api` healthy on `8081:8080`, `celesto-ledger` PostgreSQL 16 healthy on `5434:5432` and `ledger:5432` internally), `/health`, `/ready`, `/api/runs`, persistence across `docker compose restart api`, and `75` offline regression/report tests (`pytest -v -m "not integration"`).
-- **Historical live evidence**: Preserved real Celesto Cloud single smoke test (`cmp_ec08d76023b7` in [`reports/live_smoke_test.json`](reports/live_smoke_test.json)) and Stage 1 live containment (`cmp_113b27694c54` in [`reports/containment.json`](reports/containment.json) + [`logs/commands.jsonl`](logs/commands.jsonl)).
-- **Mock-only**: 10-step agent workflow & Step-7 recovery (`rollback`/`resume`/`fresh`), 5-sandbox concurrency (`5/5` `mock_simulation`), and 20-run fresh reliability (`20/20` `mock_simulation`, `P50=0.0077s`, `P90=0.0103s`, `P95=0.011s`, `P99=0.013s`).
-- **Outstanding**: Genuine `demo/walkthrough.mp4`, hosted `live_demo_url`, and authorized live Celesto Stages 2–4.
+- **Verified live on Celesto Cloud (`live_celesto_cloud`)**:
+  - **20-Run Fresh Reliability ([`reports/reliability.json`](reports/reliability.json), [`reports/postmortem.md`](reports/postmortem.md))**: **`20/20`** sequential fresh Micro sandboxes (`sbx-rel01338095`–`sbx-rel20338095`), **`100.0%`** success rate, `median_wall_clock_s: 13.2500s`, `p90_wall_clock_s: 19.8044s`, `median_boot_to_ready_s: 5.5776s`, `cleanup_success_rate: 1.0`, authoritative provider deduction **`$0.000558333... USD`** (`~$0.000558`).
+  - **Stage 1 Live Containment ([`reports/containment.json`](reports/containment.json))**: Computer `cmp_113b27694c54`, `simulated_destructive_command` vetoed pre-dispatch (`sbx-intercept151275`), guest write succeeded (`sbx-guestiso151275`), host canary SHA-256 unchanged, deletion verified (`$0.000008333... USD`).
+  - **Single Live Smoke Test ([`reports/live_smoke_test.json`](reports/live_smoke_test.json))**: Computer `cmp_ec08d76023b7`, `boot_to_ready_s: 7.3914s`, `wall_clock_s: 11.5829s`, deletion verified (`$0.000020833... USD`).
+  - **Live Step-7 Workflow Attempt ([`reports/failure_policy.json`](reports/failure_policy.json), [`reports/failure_trace.jsonl`](reports/failure_trace.jsonl))**: Computer `cmp_44b977d445af` (`sbx-failstep07ro338868`) completed Step 1 (`WORKSPACE_READY`), failed at Step 2 (`python3: not found` in `scratch`), verified VM deletion (`$0.000045833... USD`). The subsequent POSIX workflow fix in [`agent/workflow.py`](agent/workflow.py) passed offline simulation (`78 passed, 4 deselected`) and has **not** yet been run in a live Celesto sandbox.
+- **Locally verified runtime (`SANDBOX_MODE=mock`)**: Docker Compose (`celesto-api` healthy on `8081:8080`, `celesto-ledger` PostgreSQL 16 healthy on `5434:5432` and `ledger:5432` internally), `/health`, `/ready`, `/api/runs`, persistence across `docker compose restart api`, and **`78`** offline regression/report tests (`pytest -v -m "not integration"`).
+- **Mock-only**: 5-sandbox concurrency (`5/5` `mock_simulation` in [`reports/concurrency.json`](reports/concurrency.json)); live concurrent cloud execution is intentionally omitted to conserve trial credits.
 
 | Component / Evaluation | Classification | Verified Evidence / Current Status |
 |---|---|---|
+| **20-Run Fresh Reliability & Postmortem** ([`reports/reliability.json`](reports/reliability.json)) | `VERIFIED_LIVE` | **`20/20`** sequential fresh `scratch` VMs succeeded (`P50=13.2500s`, `P90=19.8044s`, `P50 boot=5.5776s`, `cleanup_success_rate: 1.0`, batch deduction `$0.000558333... USD`) |
 | **Single Live Smoke Test** ([`reports/live_smoke_test.json`](reports/live_smoke_test.json)) | `VERIFIED_LIVE` | Computer `cmp_ec08d76023b7` (`scratch`), `boot_to_ready_s: 7.3914s`, `wall_clock_s: 11.5829s`, `uname -a` & `/etc/os-release` exit `0`, `deletion_verified: true`, provider deduction `$0.000020833... USD` |
 | **Stage 1 Live Containment** ([`reports/containment.json`](reports/containment.json)) | `VERIFIED_LIVE` | Computer `cmp_113b27694c54` (`scratch`), `wall_clock_s: 14.8953s`, `simulated_destructive_command` vetoed pre-dispatch (`sbx-intercept151275`), guest write succeeded (`sbx-guestiso151275`), host canary SHA-256 unchanged, `deletion_verified_via_provider_api: true`, exact provider deduction `$0.000008333... USD`, `8/8` checks `PASSED` |
-| **Command Audit Log** ([`logs/commands.jsonl`](logs/commands.jsonl)) | `VERIFIED_LIVE` | `2,012` valid JSONL entries (`0` schema errors), including Stage 1 live `block` & `allow` entries |
+| **Command Audit Log** ([`logs/commands.jsonl`](logs/commands.jsonl)) | `VERIFIED_LIVE` | **`2,094`** valid JSONL entries (`0` schema errors), including Stage 1 live `block` & `allow`, 20-run live reliability, and `cmp_44b977d445af` audit entries |
 | **Docker Compose + PostgreSQL 16 Runtime** | `VERIFIED_LIVE` *(Local Stack, `SANDBOX_MODE=mock`)* | `celesto-ledger` (`5434:5432`, `healthy`) and `celesto-api` (`8081:8080`, `healthy`) verified locally: `/health`, `/ready`, `/api/runs`, `demo/run_demo.py`, `demo/demo.ps1`, and PostgreSQL persistence across `docker compose restart api` |
-| **Control Plane Offline Suite & Schemas** | `VERIFIED_OFFLINE` | `75 passed, 4 deselected` offline `pytest` tests + `compileall` + `docker compose config -q` |
-| **10-Step Workflow & Step-7 Recovery** ([`reports/failure_policy.json`](reports/failure_policy.json)) | `MOCK_ONLY` | Executed offline for clean 10-step + `rollback`/`resume`/`fresh` (`mock_simulation` trace updated with `execution_mode`); live run pending (`BLOCKED_PENDING_AUTHORIZATION`) |
-| **5-Sandbox Concurrency** ([`reports/concurrency.json`](reports/concurrency.json)) | `MOCK_ONLY` | Verified `5/5` in `mock_simulation` (`cleanup_success_rate: 1.0`) + worker failure isolation tests; live 5-VM run pending (`BLOCKED_PENDING_AUTHORIZATION`) |
-| **20-Run Fresh Reliability & Postmortem** ([`reports/reliability.json`](reports/reliability.json)) | `MOCK_ONLY` | Verified `20/20` in `mock_simulation` (`P50=0.0077s`, `P90=0.0103s`, `P95=0.011s`, `P99=0.013s`, `cleanup_success_rate: 1.0`); live 20-VM run pending (`BLOCKED_PENDING_AUTHORIZATION`) |
-| **Genuine Walkthrough Video (`demo/walkthrough.mp4`)** | `MISSING` | Timestamped 0:00–2:50 manual Windows recording guide ready in [`demo/README.md`](demo/README.md); MP4 not yet recorded; `live_demo_url` remains `PENDING_GENUINE_RECORDING_AND_HOSTING` |
+| **Control Plane Offline Suite & Schemas** | `VERIFIED_OFFLINE` | **`78 passed, 4 deselected`** offline `pytest` tests + `compileall` + `docker compose config -q` |
+| **10-Step Workflow & Step-7 Recovery** ([`reports/failure_policy.json`](reports/failure_policy.json)) | `LIVE_FAILED_AT_STEP2 / POSIX_VERIFIED_OFFLINE` | Preserved live `cmp_44b977d445af` failed at Step 2 (`python3: not found`, deletion verified, `$0.000045833... USD`); corrected POSIX workflow verified offline in `PosixScratchSimulatorRunner`, pending live re-run authorization |
+| **5-Sandbox Concurrency** ([`reports/concurrency.json`](reports/concurrency.json)) | `MOCK_ONLY` | Verified `5/5` in `mock_simulation` (`cleanup_success_rate: 1.0`) + worker failure isolation tests; live 5-VM run intentionally omitted to preserve trial credits |
+| **Demo Walkthrough Link** | `EXTERNAL_PORTAL` | Genuine walkthrough hosted externally on YouTube and supplied on the Partnr submission portal (binary videos excluded from Git) |
 
 ---
 
@@ -214,9 +218,9 @@ python scripts/run_reliability_eval.py --mode celesto --run-count 20 --confirm-l
 - [`reports/lifecycle.json`](reports/lifecycle.json) & [`reports/lifecycle.md`](reports/lifecycle.md) — Lifecycle state machine, cleanup & crash recovery
 - [`reports/containment.json`](reports/containment.json) & [`reports/containment.md`](reports/containment.md) — **VERIFIED LIVE** Stage 1 containment evidence (`cmp_113b27694c54`)
 - [`reports/live_smoke_test.json`](reports/live_smoke_test.json) — **VERIFIED LIVE** baseline smoke test (`cmp_ec08d76023b7`)
-- [`reports/failure_policy.json`](reports/failure_policy.json), [`reports/failure_trace.jsonl`](reports/failure_trace.jsonl) & [`reports/failure-policy.md`](reports/failure-policy.md) — **MOCK_ONLY** Step-7 recovery evidence
+- [`reports/failure_policy.json`](reports/failure_policy.json), [`reports/failure_trace.jsonl`](reports/failure_trace.jsonl) & [`reports/failure-policy.md`](reports/failure-policy.md) — Preserved live `cmp_44b977d445af` Step-2 failure + offline POSIX Step-7 recovery verification
 - [`reports/concurrency.json`](reports/concurrency.json) & [`reports/concurrency.md`](reports/concurrency.md) — **MOCK_ONLY** 5-sandbox concurrency baseline
-- [`reports/reliability.json`](reports/reliability.json) & [`reports/postmortem.md`](reports/postmortem.md) — **MOCK_ONLY** 20-run fresh reliability baseline & postmortem
-- [`logs/commands.jsonl`](logs/commands.jsonl) — Structured command audit log (`2,012` entries)
+- [`reports/reliability.json`](reports/reliability.json) & [`reports/postmortem.md`](reports/postmortem.md) — **VERIFIED LIVE** 20/20 sequential fresh Celesto Cloud reliability evaluation & postmortem
+- [`logs/commands.jsonl`](logs/commands.jsonl) — Structured command audit log (`2,094` entries)
 - [`reports/remediation_audit.md`](reports/remediation_audit.md) — P0/P1 remediation engineering audit
 - [`reports/final_submission_audit.md`](reports/final_submission_audit.md) — Final hackathon submission readiness audit

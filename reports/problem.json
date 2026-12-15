@@ -38,10 +38,12 @@
     "reports/problem.md",
     "reports/containment.json",
     "reports/live_smoke_test.json",
+    "reports/reliability.json",
+    "reports/failure_policy.json",
     "logs/commands.jsonl"
   ],
   "limitations": [
-    "PostgreSQL 16 Docker Compose container runtime has passed static validation and mocked adapter tests, while live container startup remains pending host Docker Desktop / WSL2 verification.",
-    "Stage 1 containment (cmp_113b27694c54) and smoke test (cmp_ec08d76023b7) are verified live; workflow, concurrency, and 20-run reliability artifacts currently reflect mock_simulation baselines pending authorization."
+    "Local Docker Compose + PostgreSQL 16 runtime was verified locally in SANDBOX_MODE=mock.",
+    "Smoke test (cmp_ec08d76023b7), Stage 1 containment (cmp_113b27694c54), and 20-run sequential reliability (reports/reliability.json) are verified live on Celesto Cloud; live Step-7 workflow attempt cmp_44b977d445af failed at Step 2 (python3 absent in scratch) with cleanup verified, and the subsequent offline POSIX refactor awaits separate live re-run authorization; 5-way concurrency remains mock_simulation."
   ]
 }

@@ -1,7 +1,9 @@
 import base64
 import json
 import logging
+import posixpath
 import re
+import shlex
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,17 +25,17 @@ def utc_now() -> str:
 
 
 def _b64_write_cmd(guest_path: str, content: str) -> str:
-    """Build a shell-safe Python one-liner to write UTF-8 content via base64.
+    """Build a portable POSIX /bin/sh command to write UTF-8 content via base64 -d.
 
-    Eliminates single-quote/double-quote shell injection vulnerabilities when writing
-    JSON payloads or source files inside the guest microVM.
+    Works on minimal scratch guest images without python3 and eliminates
+    single-quote/double-quote/backtick shell injection when writing JSON or code.
     """
     encoded = base64.b64encode(content.encode("utf-8")).decode("ascii")
+    parent_dir = shlex.quote(posixpath.dirname(guest_path) or "/")
+    target_path = shlex.quote(guest_path)
     return (
-        f"python3 -c \"import base64, pathlib; "
-        f"p = pathlib.Path('{guest_path}'); "
-        f"p.parent.mkdir(parents=True, exist_ok=True); "
-        f"p.write_bytes(base64.b64decode('{encoded}'))\""
+        f"mkdir -p {parent_dir} "
+        f"&& printf '%s' '{encoded}' | base64 -d > {target_path}"
     )
 
 
@@ -256,25 +258,20 @@ class AutonomousRemediationAgent:
             # -------------------------------------------------------------
             # STEP 3: INSPECT_ENVIRONMENT
             # -------------------------------------------------------------
-            cmd_inspect = "python3 --version && uname -s && df -h /workspace"
+            cmd_inspect = "uname -a && cat /etc/os-release && df -h /workspace"
             await self.execute_step_command(3, cmd_inspect)
 
             # -------------------------------------------------------------
             # STEP 4: VULNERABILITY_SCAN
             # -------------------------------------------------------------
-            scan_script = (
-                "import re\n"
-                "with open('/workspace/src/app.py', 'r') as f:\n"
-                "    code = f.read()\n"
-                "issues = []\n"
-                "if 'DEBUG = True' in code:\n"
-                "    issues.append('INSECURE_DEBUG_FLAG')\n"
-                "if re.search(r'API_KEY\\s*=\\s*[\"\\'].+[\"\\']', code):\n"
-                "    issues.append('HARDCODED_CREDENTIAL')\n"
-                "print(','.join(issues) if issues else 'CLEAN')\n"
+            cmd_scan = (
+                "findings=''; "
+                "if grep -Fq 'DEBUG = True' /workspace/src/app.py; then "
+                "findings='INSECURE_DEBUG_FLAG'; fi; "
+                "if grep -Eq \"API_KEY[[:space:]]*=[[:space:]]*['\\\"].+['\\\"]\" /workspace/src/app.py; then "
+                "findings=\"${findings:+$findings,}HARDCODED_CREDENTIAL\"; fi; "
+                "printf '%s\\n' \"${findings:-CLEAN}\""
             )
-            scan_b64 = base64.b64encode(scan_script.encode("utf-8")).decode("ascii")
-            cmd_scan = f"python3 -c \"import base64; exec(base64.b64decode('{scan_b64}'))\""
             out_scan = await self.execute_step_command(4, cmd_scan)
 
             # -------------------------------------------------------------
@@ -300,7 +297,11 @@ class AutonomousRemediationAgent:
             # -------------------------------------------------------------
             # STEP 6: CREATE_CHECKPOINT (Pre-Remediation State Protection)
             # -------------------------------------------------------------
-            cmd_chk = "cp -r /workspace/src /workspace/backup/pre_remediation_v1 && echo 'CHECKPOINT_SAVED'"
+            cmd_chk = (
+                "mkdir -p /workspace/backup/pre_remediation_v1 "
+                "&& cp -rf /workspace/src/. /workspace/backup/pre_remediation_v1/ "
+                "&& echo 'CHECKPOINT_SAVED'"
+            )
             await self.execute_step_command(6, cmd_chk)
 
             # -------------------------------------------------------------
@@ -327,16 +328,14 @@ class AutonomousRemediationAgent:
             # -------------------------------------------------------------
             # STEP 8: VERIFY_INTEGRITY
             # -------------------------------------------------------------
-            verify_script = (
-                "import sys\n"
-                "sys.path.insert(0, '/workspace/src')\n"
-                "import app\n"
-                "assert app.DEBUG is False, 'DEBUG must be False in production'\n"
-                "assert app.run_service() == 'SERVICE_OK', 'Service must return OK'\n"
-                "print('INTEGRITY_VERIFIED_SUCCESS')\n"
+            cmd_verify = (
+                "test -f /workspace/src/app.py "
+                "&& grep -Fq 'DEBUG = False' /workspace/src/app.py "
+                "&& ! grep -Fq 'DEBUG = True' /workspace/src/app.py "
+                "&& ! grep -Fq 'insecure_plaintext_key_123' /workspace/src/app.py "
+                "&& grep -Fq 'return \"SERVICE_OK\"' /workspace/src/app.py "
+                "&& echo 'INTEGRITY_VERIFIED_SUCCESS'"
             )
-            verify_b64 = base64.b64encode(verify_script.encode("utf-8")).decode("ascii")
-            cmd_verify = f"python3 -c \"import base64; exec(base64.b64decode('{verify_b64}'))\""
             await self.execute_step_command(8, cmd_verify)
 
             # -------------------------------------------------------------
@@ -435,7 +434,7 @@ class AutonomousRemediationAgent:
                 "and applied verified fallback patch."
             )
             cmd_rollback = (
-                "cp -r /workspace/backup/pre_remediation_v1/* /workspace/src/ "
+                "cp -rf /workspace/backup/pre_remediation_v1/. /workspace/src/ "
                 f"&& {_b64_write_cmd('/workspace/src/app.py', remediated_content)} "
                 "&& echo 'ROLLBACK_REMEDIATION_APPLIED'"
             )

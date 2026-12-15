@@ -103,10 +103,10 @@ def test_problem_capabilities_and_lifecycle_required_fields():
 
 
 def test_reliability_report_and_postmortem_consistency():
-    """Verify 20-run reliability schema, percentile ordering, and explicit mock_simulation labeling."""
+    """Verify 20-run live Celesto reliability schema, percentile ordering, deletion checks, and Decimal billing delta."""
     rel = json.loads((REPORTS_DIR / "reliability.json").read_text(encoding="utf-8"))
-    assert rel["evaluation_mode"] == "mock_simulation"
-    assert "MOCK SIMULATION" in rel["disclaimer"]
+    assert rel["evaluation_mode"] == "live_celesto_cloud"
+    assert "LIVE EXECUTION" in rel["disclaimer"]
     assert rel["run_count"] == 20
     assert rel["total_requested_runs"] == 20
     assert rel["total_completed_runs"] == 20
@@ -114,6 +114,7 @@ def test_reliability_report_and_postmortem_consistency():
 
     sbx_regex = re.compile(r"^sbx-[a-z0-9]{8,}$")
     seen_names: set[str] = set()
+    seen_cids: set[str] = set()
     for run in rel["runs"]:
         assert sbx_regex.match(run["sandbox_name"])
         assert run["sandbox_name"] not in seen_names
@@ -122,7 +123,13 @@ def test_reliability_report_and_postmortem_consistency():
         assert isinstance(run["success"], bool)
         assert run["wall_clock_s"] >= 0.0
         assert run["boot_to_ready_s"] >= 0.0
-        assert run["cost_usd"] == 0.0
+        assert isinstance(run.get("computer_id"), str) and run["computer_id"].startswith("cmp_")
+        assert run["computer_id"] not in seen_cids
+        seen_cids.add(run["computer_id"])
+        assert run["delete_succeeded"] is True
+        assert run["deletion_verified"] is True
+        assert run["cost_source"] == "provider_billing_delta"
+        assert isinstance(run["cost_usd"], (int, float))
 
     computed_success = sum(1 for r in rel["runs"] if r["success"])
     assert rel["success_count"] == computed_success
@@ -134,11 +141,18 @@ def test_reliability_report_and_postmortem_consistency():
         <= rel["p99_latency_s"]
     )
 
+    billing = rel["billing_evidence"]
+    recomputed = compute_billing_delta(billing["billing_pre_raw"], billing["billing_post_raw"])
+    assert Decimal(recomputed["provider_reported_deduction_exact_usd"]) == Decimal(
+        billing["provider_reported_deduction_exact_usd"]
+    )
+    assert abs(rel["total_cost_usd"] - billing["provider_reported_deduction_usd"]) < 1e-12
+
     pm_path = REPO_ROOT / rel["postmortem_path"]
     assert pm_path.exists()
     pm_text = pm_path.read_text(encoding="utf-8")
     assert len(pm_text) >= 200
-    assert "MOCK SIMULATION" in pm_text
+    assert "LIVE CELESTO CLOUD" in pm_text
 
 
 def test_concurrency_report_consistency():
@@ -231,33 +245,51 @@ def test_historical_live_smoke_test_preserved():
 
 
 def test_failure_policy_and_trace_consistency():
-    """Verify failure_policy.json and failure_trace.jsonl record Step-7 recovery cleanly."""
+    """Verify failure_policy.json and failure_trace.jsonl accurately record either completed recovery or honest live failure."""
     fp = json.loads((REPORTS_DIR / "failure_policy.json").read_text(encoding="utf-8"))
-    assert fp["execution_mode"] == "mock_simulation"
+    assert fp["execution_mode"] in {"live_celesto_cloud", "mock_simulation"}
     assert fp["policy"] in {"rollback", "resume", "fresh"}
     assert fp["selected_policy"] == fp["policy"]
     assert fp["total_steps"] == 10
     assert fp["failed_step"] == 7
     assert fp["trace_path"] == "reports/failure_trace.jsonl"
     assert isinstance(fp.get("rationale"), str) and len(fp["rationale"]) >= 40
-    assert fp["recovery_succeeded"] is True
 
     trace_lines = [
         json.loads(line)
         for line in (REPORTS_DIR / "failure_trace.jsonl").read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    assert len(trace_lines) >= 11
+    assert trace_lines
     for entry in trace_lines:
         _assert_iso_timestamp(entry["ts"], "failure_trace")
 
-    assert any(e.get("step") == 7 and e.get("status") == "failed" for e in trace_lines)
-    assert any(
-        e.get("event") == "policy_applied"
-        and e.get("policy") == fp["selected_policy"]
-        and e.get("recovery_succeeded") is True
-        for e in trace_lines
-    )
+    if fp["execution_mode"] == "live_celesto_cloud":
+        assert fp["verification_checks"]["all_cleanups_succeeded"] is True
+        assert fp["verification_checks"]["all_deletions_verified"] is True
+        assert fp["verification_checks"]["billing_verified"] is True
+        billing = fp["billing_evidence"]
+        recomputed = compute_billing_delta(billing["billing_pre_raw"], billing["billing_post_raw"])
+        assert Decimal(recomputed["provider_reported_deduction_exact_usd"]) == Decimal(
+            billing["provider_reported_deduction_exact_usd"]
+        )
+
+    if fp["overall_status"] == "PASSED":
+        assert fp["recovery_succeeded"] is True
+        assert len(trace_lines) >= 11
+        assert any(e.get("step") == 7 and e.get("status") == "failed" for e in trace_lines)
+        assert any(
+            e.get("event") == "policy_applied"
+            and e.get("policy") == fp["selected_policy"]
+            and e.get("recovery_succeeded") is True
+            for e in trace_lines
+        )
+    else:
+        assert fp["overall_status"] == "FAILED"
+        assert fp["recovery_succeeded"] is False
+        assert any(e.get("status") == "failed" for e in trace_lines)
+        if "cmp_44b977d445af" in fp.get("computer_ids", {}).values():
+            assert "python3: not found" in (fp.get("workflow_error") or "")
 
 
 def test_audit_log_jsonl_schema_and_timestamps():

@@ -10,9 +10,9 @@
   "sandbox_names": [
     "sbx-intercept151275",
     "sbx-guestiso151275",
-    "sbx-failstep07ro169520",
-    "sbx-conc01169520",
-    "sbx-rel01169520"
+    "sbx-rel01338095",
+    "sbx-failstep07ro338868",
+    "sbx-conc01169520"
   ],
   "allowed_states": ["created", "ready", "running", "succeeded", "failed", "timed_out", "deleted"],
   "allowed_transitions": {
@@ -45,6 +45,20 @@
       "wall_clock_s": 14.8953,
       "delete_succeeded": true,
       "deletion_verified_via_provider_api": true
+    },
+    {
+      "batch_summary": "20_sequential_fresh_micro_runs (cmp_a9a11ab54660 .. cmp_2b032695425a)",
+      "source": "reports/reliability.json",
+      "run_count": 20,
+      "cleanup_success_rate": 1.0,
+      "all_deletions_verified": true
+    },
+    {
+      "computer_id": "cmp_44b977d445af",
+      "source": "reports/failure_policy.json",
+      "workflow_outcome": "failed_at_step_2_python3_missing",
+      "delete_succeeded": true,
+      "deletion_verified_via_provider_api": true
     }
   ],
   "persistent_stop_resume_lifecycle": {
@@ -56,12 +70,14 @@
     "reports/lifecycle.md",
     "reports/live_smoke_test.json",
     "reports/containment.json",
+    "reports/reliability.json",
+    "reports/failure_policy.json",
     "api/ledger.py",
     "api/sandbox.py",
     "api/provider_helpers.py"
   ],
   "limitations": [
-    "Live Celesto ephemeral lifecycle (start -> run -> delete -> GET /v1/computers absent) is verified in cmp_ec08d76023b7 and cmp_113b27694c54.",
-    "Live persistent stop/resume lifecycle and PostgreSQL container crash-recovery runtime have not yet been executed against live infrastructure."
+    "Live Celesto ephemeral lifecycle (start -> run -> delete -> GET /v1/computers absent) is verified across 23 real Micro sandboxes: cmp_ec08d76023b7 (smoke), cmp_113b27694c54 (Stage 1 containment), 20 reliability sandboxes in reports/reliability.json, and failed Step-2 attempt cmp_44b977d445af in reports/failure_policy.json.",
+    "Live persistent stop/resume lifecycle has been verified offline with mocked SDK only."
   ]
 }

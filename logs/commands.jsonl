@@ -2010,3 +2010,85 @@
 {"ts": "2026-12-10T07:39:13.624530+00:00", "sandbox_name": "sbx-demofail68ebf52d", "command": "exit 42", "decision": "allow", "execution_target": "celesto_sandbox"}
 {"ts": "2026-12-13T08:41:17.743976+00:00", "sandbox_name": "sbx-intercept151275", "command": "simulated_destructive_command", "decision": "block", "execution_target": "celesto_sandbox"}
 {"ts": "2026-12-13T08:41:17.818404+00:00", "sandbox_name": "sbx-guestiso151275", "command": "echo 'CONTAINMENT_GUEST_ISOLATION_PROBE' > /tmp/guest_probe.txt && cat /tmp/guest_probe.txt && uname -a", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:34:57.492920+00:00", "sandbox_name": "sbx-rel01338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:15.279651+00:00", "sandbox_name": "sbx-rel01338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:16.337842+00:00", "sandbox_name": "sbx-rel01338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:17.127484+00:00", "sandbox_name": "sbx-rel01338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:26.887657+00:00", "sandbox_name": "sbx-rel02338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:33.766142+00:00", "sandbox_name": "sbx-rel02338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:35.102055+00:00", "sandbox_name": "sbx-rel02338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:35.744362+00:00", "sandbox_name": "sbx-rel02338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:45.828398+00:00", "sandbox_name": "sbx-rel03338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:52.369135+00:00", "sandbox_name": "sbx-rel03338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:53.050727+00:00", "sandbox_name": "sbx-rel03338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:35:53.766032+00:00", "sandbox_name": "sbx-rel03338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:36:02.865066+00:00", "sandbox_name": "sbx-rel04338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:36:11.049247+00:00", "sandbox_name": "sbx-rel04338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:36:11.682628+00:00", "sandbox_name": "sbx-rel04338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:36:16.332344+00:00", "sandbox_name": "sbx-rel04338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:36:26.749418+00:00", "sandbox_name": "sbx-rel05338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:36:37.713753+00:00", "sandbox_name": "sbx-rel05338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:36:38.326188+00:00", "sandbox_name": "sbx-rel05338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:36:39.663034+00:00", "sandbox_name": "sbx-rel05338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:36:51.413544+00:00", "sandbox_name": "sbx-rel06338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:04.020746+00:00", "sandbox_name": "sbx-rel06338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:04.639138+00:00", "sandbox_name": "sbx-rel06338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:05.489408+00:00", "sandbox_name": "sbx-rel06338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:15.076288+00:00", "sandbox_name": "sbx-rel07338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:21.132857+00:00", "sandbox_name": "sbx-rel07338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:21.762601+00:00", "sandbox_name": "sbx-rel07338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:24.585711+00:00", "sandbox_name": "sbx-rel07338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:33.477479+00:00", "sandbox_name": "sbx-rel08338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:40.048099+00:00", "sandbox_name": "sbx-rel08338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:40.699101+00:00", "sandbox_name": "sbx-rel08338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:41.981602+00:00", "sandbox_name": "sbx-rel08338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:50.545758+00:00", "sandbox_name": "sbx-rel09338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:57.199168+00:00", "sandbox_name": "sbx-rel09338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:59.263033+00:00", "sandbox_name": "sbx-rel09338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:37:59.929221+00:00", "sandbox_name": "sbx-rel09338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:08.801328+00:00", "sandbox_name": "sbx-rel10338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:14.082167+00:00", "sandbox_name": "sbx-rel10338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:14.730935+00:00", "sandbox_name": "sbx-rel10338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:16.881806+00:00", "sandbox_name": "sbx-rel10338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:24.224428+00:00", "sandbox_name": "sbx-rel11338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:30.439697+00:00", "sandbox_name": "sbx-rel11338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:31.021150+00:00", "sandbox_name": "sbx-rel11338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:31.631606+00:00", "sandbox_name": "sbx-rel11338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:40.164299+00:00", "sandbox_name": "sbx-rel12338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:45.708105+00:00", "sandbox_name": "sbx-rel12338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:46.294464+00:00", "sandbox_name": "sbx-rel12338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:46.887924+00:00", "sandbox_name": "sbx-rel12338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:38:55.635075+00:00", "sandbox_name": "sbx-rel13338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:01.853114+00:00", "sandbox_name": "sbx-rel13338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:02.622611+00:00", "sandbox_name": "sbx-rel13338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:03.691423+00:00", "sandbox_name": "sbx-rel13338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:16.581845+00:00", "sandbox_name": "sbx-rel14338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:24.424773+00:00", "sandbox_name": "sbx-rel14338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:25.404679+00:00", "sandbox_name": "sbx-rel14338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:26.088062+00:00", "sandbox_name": "sbx-rel14338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:37.163058+00:00", "sandbox_name": "sbx-rel15338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:47.064601+00:00", "sandbox_name": "sbx-rel15338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:49.478141+00:00", "sandbox_name": "sbx-rel15338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:39:50.912520+00:00", "sandbox_name": "sbx-rel15338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:40:15.647605+00:00", "sandbox_name": "sbx-rel16338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:40:23.412968+00:00", "sandbox_name": "sbx-rel16338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:40:24.034852+00:00", "sandbox_name": "sbx-rel16338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:40:24.579240+00:00", "sandbox_name": "sbx-rel16338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:40:35.721851+00:00", "sandbox_name": "sbx-rel17338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:40:46.120935+00:00", "sandbox_name": "sbx-rel17338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:40:46.853529+00:00", "sandbox_name": "sbx-rel17338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:40:47.484564+00:00", "sandbox_name": "sbx-rel17338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:40:59.112600+00:00", "sandbox_name": "sbx-rel18338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:05.047018+00:00", "sandbox_name": "sbx-rel18338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:05.613861+00:00", "sandbox_name": "sbx-rel18338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:06.215742+00:00", "sandbox_name": "sbx-rel18338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:15.114714+00:00", "sandbox_name": "sbx-rel19338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:23.869694+00:00", "sandbox_name": "sbx-rel19338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:24.547002+00:00", "sandbox_name": "sbx-rel19338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:25.128540+00:00", "sandbox_name": "sbx-rel19338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:34.316673+00:00", "sandbox_name": "sbx-rel20338095", "command": "echo READY", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:40.611676+00:00", "sandbox_name": "sbx-rel20338095", "command": "echo 'CANARY_SEED_42' > /tmp/bench_seed.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:41.282822+00:00", "sandbox_name": "sbx-rel20338095", "command": "echo 'BENCHMARK_COMPLETED_SUCCESSFULLY' > /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:41:41.928338+00:00", "sandbox_name": "sbx-rel20338095", "command": "cat /tmp/bench_res.txt", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:47:48.543812+00:00", "sandbox_name": "sbx-failstep07ro338868", "command": "mkdir -p /workspace/src /workspace/reports /workspace/backup /workspace/dist && echo 'WORKSPACE_READY'", "decision": "allow", "execution_target": "celesto_sandbox"}
+{"ts": "2026-12-15T12:48:04.548567+00:00", "sandbox_name": "sbx-failstep07ro338868", "command": "python3 -c \"import base64, pathlib; p = pathlib.Path('/workspace/src/app.py'); p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(base64.b64decode('IyBWdWxuZXJhYmxlIGFwcGxpY2F0aW9uIGNvZGUKREVCVUcgPSBUcnVlCkFQSV9LRVkgPSAiaW5zZWN1cmVfcGxhaW50ZXh0X2tleV8xMjMiCmRlZiBydW5fc2VydmljZSgpOgogICAgcmV0dXJuICJTRVJWSUNFX09LIgo='))\" && sha256sum /workspace/src/app.py", "decision": "allow", "execution_target": "celesto_sandbox"}

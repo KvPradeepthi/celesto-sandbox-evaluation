@@ -71,6 +71,11 @@ async def run_failure_policy_demo(
     if is_celesto:
         billing_pre = query_usage_overview(api_key, BASE_URL)
         validate_billing_preflight(billing_pre, required_slots=1)
+        pre_retained = billing_pre.get("retained_count", 0)
+        if not isinstance(pre_retained, int) or isinstance(pre_retained, bool) or pre_retained > 0:
+            raise RuntimeError(
+                f"Cannot launch failure-policy sandbox with retained_count={pre_retained!r}; clean up retained sandboxes first."
+            )
 
     db_url = os.getenv("DATABASE_URL") or os.getenv("DATABASE_PATH", "sqlite:///data/runs.db")
     execution_mode = "live_celesto_cloud" if is_celesto else "mock_simulation"

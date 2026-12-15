@@ -1,44 +1,44 @@
 {
   "schema_version": "1.1.0",
-  "generated_at": "2026-12-13T13:45:20.548879+00:00",
-  "execution_mode": "mock_simulation",
-  "status": "mock_baseline",
-  "disclaimer": "MOCK SIMULATION: Generated via MockCelestoRunner for offline Step-7 recovery validation. Does not represent live Celesto Cloud execution.",
+  "generated_at": "2026-12-15T12:48:19.380958+00:00",
+  "execution_mode": "live_celesto_cloud",
+  "status": "failed",
+  "disclaimer": "LIVE EXECUTION: Generated via genuine Celesto Cloud Micro computer(s).",
   "policy": "rollback",
   "selected_policy": "rollback",
   "total_steps": 10,
   "failed_step": 7,
   "trace_path": "reports/failure_trace.jsonl",
   "provisioned_sandboxes": [
-    "sbx-failstep07ro169520"
+    "sbx-failstep07ro338868"
   ],
   "computer_ids": {
-    "sbx-failstep07ro169520": "mock-sbx-failstep07ro169520"
+    "sbx-failstep07ro338868": "cmp_44b977d445af"
   },
   "cleanup_results": {
-    "sbx-failstep07ro169520": {
+    "sbx-failstep07ro338868": {
       "deleted": true,
       "error": null
     }
   },
   "deletion_verification": {
-    "sbx-failstep07ro169520": {
-      "computer_id": "mock-sbx-failstep07ro169520",
+    "sbx-failstep07ro338868": {
+      "computer_id": "cmp_44b977d445af",
       "verified_absent": true,
       "error": null
     }
   },
   "verification_checks": {
-    "workflow_succeeded": true,
+    "workflow_succeeded": false,
     "all_cleanups_succeeded": true,
     "all_deletions_verified": true,
     "billing_verified": true
   },
-  "overall_status": "PASSED",
+  "overall_status": "FAILED",
   "recovery_action": "Restored workspace from pre-remediation Step 6 checkpoint and applied verified fallback patch.",
-  "recovery_succeeded": true,
-  "resulting_state": "succeeded",
-  "workflow_error": null,
+  "recovery_succeeded": false,
+  "resulting_state": "failed",
+  "workflow_error": "sandbox command exited with status 127: /bin/sh: 1: python3: not found\n",
   "evidence_references": [
     "reports/failure_trace.jsonl",
     "reports/failure-policy.md",
@@ -46,7 +46,70 @@
     "scripts/run_failure_policy.py"
   ],
   "limitations": [
-    "Offline mock_simulation execution via MockCelestoRunner; live Celesto Cloud Step-7 workflow recovery requires --mode celesto --confirm-live authorization."
+    "Live Step-7 fault was deliberately injected at workflow step 7 to validate provider recovery and cleanup."
   ],
-  "rationale": "Rollback was selected because in a multi-step code remediation pipeline, modifying guest files in-place risks leaving the workspace in a corrupted, half-applied state if a patch fails mid-flight. Reverting to the verified Step-6 backup provides guaranteed idempotency without the higher latency and USD cost of provisioning an entirely fresh microVM from scratch, while ensuring that subsequent verification steps test a clean, deterministic baseline."
+  "rationale": "Rollback was selected because in a multi-step code remediation pipeline, modifying guest files in-place risks leaving the workspace in a corrupted, half-applied state if a patch fails mid-flight. Reverting to the verified Step-6 backup provides guaranteed idempotency without the higher latency and USD cost of provisioning an entirely fresh microVM from scratch, while ensuring that subsequent verification steps test a clean, deterministic baseline.",
+  "billing_evidence": {
+    "billing_pre_raw": {
+      "available": true,
+      "state": "trial",
+      "trial_credit_remaining_usd": "4.999433333333333333333333333",
+      "prepaid_credit_remaining_usd": null,
+      "promotional_credit_remaining_usd": null,
+      "promotional_credit_expires_at": null,
+      "micro_small_promotional_credit_remaining_usd": null,
+      "micro_small_promotional_credit_expires_at": null,
+      "up_to_standard_promotional_credit_remaining_usd": null,
+      "up_to_standard_promotional_credit_expires_at": null,
+      "trial_expires_at": "2027-01-12T08:40:11.292000Z",
+      "running_count": 0,
+      "running_limit": 50,
+      "retained_count": 0,
+      "month_started_at": "2026-12-01T00:00:00Z",
+      "month_to_date_estimated_cost_usd": "0.0005666666666666666666666666667",
+      "usage_by_size": [
+        {
+          "size_id": "micro",
+          "checkpointed_seconds": 136,
+          "estimated_cost_usd": "0.0005666666666666666666666666667"
+        }
+      ],
+      "checkpointed_seconds": 136
+    },
+    "billing_post_raw": {
+      "available": true,
+      "state": "trial",
+      "trial_credit_remaining_usd": "4.9993875",
+      "prepaid_credit_remaining_usd": null,
+      "promotional_credit_remaining_usd": null,
+      "promotional_credit_expires_at": null,
+      "micro_small_promotional_credit_remaining_usd": null,
+      "micro_small_promotional_credit_expires_at": null,
+      "up_to_standard_promotional_credit_remaining_usd": null,
+      "up_to_standard_promotional_credit_expires_at": null,
+      "trial_expires_at": "2027-01-12T08:40:11.292000Z",
+      "running_count": 0,
+      "running_limit": 50,
+      "retained_count": 0,
+      "month_started_at": "2026-12-01T00:00:00Z",
+      "month_to_date_estimated_cost_usd": "0.0005666666666666666666666666667",
+      "usage_by_size": [
+        {
+          "size_id": "micro",
+          "checkpointed_seconds": 136,
+          "estimated_cost_usd": "0.0005666666666666666666666666667"
+        }
+      ],
+      "checkpointed_seconds": 136
+    },
+    "promotional_balance_pre_usd": "4.999433333333333333333333333",
+    "promotional_balance_post_usd": "4.9993875",
+    "auto_top_up_api_observation": "unavailable_in_usage_overview_api",
+    "provider_reported_deduction_usd": 4.5833333333333334e-05,
+    "provider_reported_deduction_exact_usd": "0.000045833333333333333333333",
+    "provider_reported_checkpointed_seconds_pre": 136,
+    "provider_reported_checkpointed_seconds_post": 136,
+    "provider_reported_checkpointed_seconds_delta": 0,
+    "billing_evidence_note": "provider_reported_deduction_usd is authoritative from trial_credit_remaining_usd delta. Raw non-sensitive fields from /v1/billing/usage-overview are preserved verbatim; absent fields are recorded as 'unavailable' without inference."
+  }
 }

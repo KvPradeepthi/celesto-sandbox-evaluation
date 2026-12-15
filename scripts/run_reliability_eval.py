@@ -31,6 +31,7 @@ from api.provider_helpers import (
     ProviderVerificationError,
     compute_billing_delta,
     list_active_computers,
+    parse_credit_decimal,
     query_usage_overview,
     validate_billing_preflight,
 )
@@ -237,6 +238,9 @@ async def run_single_fresh_sandbox(
     # Provider billing delta (authoritative in celesto mode; 0.0 in mock mode)
     cost_usd: float | None = 0.0 if not is_celesto else None
     estimated_cost_usd = round(wall_clock_s * ESTIMATED_USD_PER_SECOND, 6) if is_celesto else 0.0
+    post_credit_exact: str | None = None
+    retained_count_after: int | None = None
+    running_count_after: int | None = None
 
     if is_celesto:
         try:
@@ -244,6 +248,16 @@ async def run_single_fresh_sandbox(
             assert billing_before is not None
             delta = compute_billing_delta(billing_before, billing_after)
             cost_usd = delta["provider_reported_deduction_usd"]
+            post_credit_exact = str(
+                parse_credit_decimal(
+                    billing_after.get("trial_credit_remaining_usd"),
+                    field_name="trial_credit_remaining_usd",
+                )
+            )
+            rc_after = billing_after.get("retained_count", 0)
+            run_after = billing_after.get("running_count", 0)
+            retained_count_after = rc_after if isinstance(rc_after, int) and not isinstance(rc_after, bool) else None
+            running_count_after = run_after if isinstance(run_after, int) and not isinstance(run_after, bool) else None
         except Exception as bill_exc:
             billing_error = str(bill_exc)
             cost_usd = None
@@ -278,6 +292,13 @@ async def run_single_fresh_sandbox(
         record["deletion_verification_error"] = deletion_verification_error
     if billing_error:
         record["billing_error"] = billing_error
+    if is_celesto:
+        if post_credit_exact is not None:
+            record["post_credit_remaining_usd"] = post_credit_exact
+        if retained_count_after is not None:
+            record["retained_count_after"] = retained_count_after
+        if running_count_after is not None:
+            record["running_count_after"] = running_count_after
 
     return record
 
@@ -297,6 +318,7 @@ def generate_postmortem_markdown(
     mode: str,
     running_limit: int | None = None,
     billing_error: str | None = None,
+    circuit_breaker_reason: str | None = None,
 ) -> str:
     """Generate reports/postmortem.md exceeding 200 characters with all required sections."""
     is_mock = mode.lower() == "mock"
@@ -410,6 +432,14 @@ def generate_postmortem_markdown(
             "",
         ])
 
+    if circuit_breaker_reason:
+        lines.extend([
+            "## 8. Safety Circuit Breaker Triggered",
+            "",
+            f"- Sequential batch stopped early: `{circuit_breaker_reason}`",
+            "",
+        ])
+
     return "\n".join(lines)
 
 
@@ -418,6 +448,7 @@ async def run_reliability_evaluation(
     mode: str = "mock",
     allow_paid_runs: bool = False,
     confirm_live: bool = False,
+    max_spend_usd: float = 1.0,
 ) -> dict[str, Any]:
     """Execute the canonical 20-run fresh sandbox reliability evaluation."""
     is_celesto = mode.lower() == "celesto"
@@ -431,25 +462,38 @@ async def run_reliability_evaluation(
     if is_celesto and not api_key:
         raise RuntimeError("CELESTO_API_KEY environment variable is required for live Celesto execution.")
 
+    max_spend_dec = Decimal("0")
+    if is_celesto:
+        max_spend_dec = parse_credit_decimal(max_spend_usd, field_name="max_spend_usd")
+        if max_spend_dec <= Decimal("0"):
+            raise ProviderVerificationError(f"max_spend_usd must be strictly positive, got {max_spend_usd!r}.")
+
     is_mock = mode.lower() == "mock"
     print("=" * 65)
     print(f"RELIABILITY EVALUATION: {run_count} FRESH SANDBOXES (MODE: {mode.upper()})")
     if is_mock:
         print("[NOTE] Running in MOCK SIMULATION mode for deterministic test verification.")
     else:
-        print("[NOTE] Running in LIVE CELESTO CLOUD mode.")
+        print(f"[NOTE] Running in LIVE CELESTO CLOUD mode (spend circuit breaker: ${max_spend_dec} USD).")
     print("=" * 65)
 
     batch_billing_pre: dict[str, Any] | None = None
+    batch_pre_credit: Decimal | None = None
     running_limit: int | None = None
     if is_celesto:
         batch_billing_pre = fetch_celesto_usage_overview(api_key, BASE_URL)
-        validate_billing_preflight(batch_billing_pre, required_slots=1)
+        batch_pre_credit = validate_billing_preflight(batch_billing_pre, required_slots=1)
+        pre_retained = batch_billing_pre.get("retained_count", 0)
+        if not isinstance(pre_retained, int) or isinstance(pre_retained, bool) or pre_retained > 0:
+            raise ProviderVerificationError(
+                f"Cannot start live reliability batch with retained_count={pre_retained!r}; clean up retained sandboxes first."
+            )
         running_limit = batch_billing_pre.get("running_limit")
 
     runner = create_runner(mode)
     run_token = str(int(time.time()))[-6:]
     runs: list[dict[str, Any]] = []
+    circuit_breaker_reason: str | None = None
 
     for i in range(1, run_count + 1):
         sandbox_name = f"sbx-rel{i:02d}{run_token}"
@@ -463,6 +507,42 @@ async def run_reliability_evaluation(
             base_url=BASE_URL,
         )
         runs.append(record)
+
+        if is_celesto:
+            if not record.get("deletion_verified", False):
+                circuit_breaker_reason = (
+                    f"Deletion verification failed after run {i} ({sandbox_name}): "
+                    f"{record.get('deletion_verification_error') or 'unverified absence'}"
+                )
+            elif record.get("billing_error"):
+                circuit_breaker_reason = (
+                    f"Billing check failed after run {i} ({sandbox_name}): {record['billing_error']}"
+                )
+            elif (record.get("retained_count_after") or 0) > 0 or (record.get("running_count_after") or 0) > 0:
+                circuit_breaker_reason = (
+                    f"Lingering account resources after run {i} ({sandbox_name}): "
+                    f"retained_count={record.get('retained_count_after')}, "
+                    f"running_count={record.get('running_count_after')}"
+                )
+            elif batch_pre_credit is not None and record.get("post_credit_remaining_usd") is not None:
+                post_credit = parse_credit_decimal(
+                    record["post_credit_remaining_usd"],
+                    field_name="post_credit_remaining_usd",
+                )
+                cumulative_dec = batch_pre_credit - post_credit
+                if cumulative_dec < Decimal("0"):
+                    circuit_breaker_reason = (
+                        f"Unexpected negative cumulative credit delta ({cumulative_dec} USD) after run {i}"
+                    )
+                elif cumulative_dec >= max_spend_dec and i < run_count:
+                    circuit_breaker_reason = (
+                        f"Spend circuit breaker reached after run {i}/{run_count}: "
+                        f"cumulative={cumulative_dec} USD >= limit={max_spend_dec} USD"
+                    )
+
+            if circuit_breaker_reason:
+                print(f"[CIRCUIT BREAKER] {circuit_breaker_reason}")
+                break
 
     # Calculate statistics accurately
     success_count = sum(1 for r in runs if r["success"])
@@ -508,7 +588,11 @@ async def run_reliability_evaluation(
     report: dict[str, Any] = {
         "schema_version": "1.1.0",
         "generated_at": utc_now(),
-        "status": "mock_baseline" if is_mock else ("failed" if billing_error or failed_count or timeout_count else "passed"),
+        "status": (
+            "mock_baseline"
+            if is_mock
+            else ("stopped_early" if circuit_breaker_reason else ("failed" if billing_error or failed_count or timeout_count else "passed"))
+        ),
         "total_requested_runs": run_count,
         "total_completed_runs": len(runs),
         "run_count": len(runs),
@@ -561,6 +645,11 @@ async def run_reliability_evaluation(
         report["billing_evidence"] = billing_summary
     if billing_error:
         report["billing_error"] = billing_error
+    if is_celesto:
+        report["max_spend_usd"] = float(max_spend_dec)
+        report["circuit_breaker_triggered"] = circuit_breaker_reason is not None
+        if circuit_breaker_reason:
+            report["circuit_breaker_reason"] = circuit_breaker_reason
 
     RELIABILITY_REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     RELIABILITY_REPORT_PATH.write_text(
@@ -584,6 +673,7 @@ async def run_reliability_evaluation(
         mode=mode,
         running_limit=running_limit,
         billing_error=billing_error,
+        circuit_breaker_reason=circuit_breaker_reason,
     )
 
     POSTMORTEM_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -619,6 +709,12 @@ def main() -> None:
         action="store_true",
         help="Explicit confirmation flag required to launch live Celesto Cloud computers.",
     )
+    parser.add_argument(
+        "--max-spend-usd",
+        type=float,
+        default=1.0,
+        help="Hard cumulative spend circuit breaker in USD for sequential live runs (default: 1.00).",
+    )
     args = parser.parse_args()
 
     allow_paid = os.getenv("ALLOW_PAID_RUNS", "0").strip() in {"1", "true", "yes"}
@@ -636,6 +732,7 @@ def main() -> None:
             mode=args.mode,
             allow_paid_runs=allow_paid,
             confirm_live=args.confirm_live,
+            max_spend_usd=args.max_spend_usd,
         )
     )
 
